@@ -116,7 +116,7 @@ anyrender = { version = "0.14", default-features = false }
 anyrender_vello_cpu = { version = "0.18", default-features = false, features = ["multithreading"] }
 cursor-icon = "1"
 html5ever = "0.40.1"
-linkify = "0.11.0"
+linkify = "0.12.0"
 mail-parser = { version = "1.0.1", features = ["full_encoding"] }
 mail-builder = { version = "2.0", default-features = false }
 # fzf-style fuzzy matching for the folder pickers (Helix's matcher).
