@@ -62,6 +62,11 @@ job builds and tests it. App bundles are built for release tags only (ADR-011); 
   frame. `blitz-dom` runs without its debug-only checks in dev builds, as in release:
   one panics on box lists Blitz leaves on such rows but never reads
   (DioxusLabs/blitz#1679 clears them).
+  The system's fonts are scanned once per process, on a background thread when the
+  engine starts, and every document gets a copy of that font context (with Blitz's
+  list bullet font). Without one, Blitz scanned the system's fonts for every document,
+  so every selected message cost the main thread a scan: loading a table newsletter
+  took 17 ms instead of 3 ms. Fonts installed while Maze runs show up after a restart.
 - **Security** (docs/security.md). Blitz has no script engine, so nothing in a message
   can run. Every load goes through Maze's providers: the document and `cid:` parts
   from memory, remote images only through Maze's own client when the message's

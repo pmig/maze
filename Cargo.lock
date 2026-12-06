@@ -4302,6 +4302,7 @@ dependencies = [
  "gpui-pre",
  "image",
  "mazemail_mime",
+ "parley",
  "pretty_assertions",
  "tracing",
  "url",

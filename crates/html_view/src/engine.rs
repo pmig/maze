@@ -20,12 +20,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Instant;
 
 use anyrender::ImageRenderer as _;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::{BaseDocument, DocumentConfig, EventDriver, NoopEventHandler, StyleThreading};
+use blitz_dom::{
+    BaseDocument, DocumentConfig, EventDriver, FontContext, NoopEventHandler, StyleThreading,
+};
 use blitz_html::HtmlDocument;
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, MouseEventButton,
@@ -42,6 +44,36 @@ use crate::document::OriginalDocument;
 use crate::policy::{Navigation, Resource, navigation_for, resource_for};
 use crate::view::{Fetch, OriginalView, PartSource};
 
+/// The system's fonts and Blitz's list bullets, set up once per process.
+///
+/// Without a font context of its own, every Blitz document scans the system's fonts
+/// (about 20 ms on a Mac, opening every font file), and a page loads a new document
+/// for each message it shows: every selected message paid for a scan on the main
+/// thread.
+static FONTS: LazyLock<Mutex<FontContext>> = LazyLock::new(|| {
+    use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
+    let mut fonts = FontContext {
+        // Font files the documents read once, shared by all of them.
+        source_cache: SourceCache::new_shared(),
+        // Not shared: a copy keeps the fonts a document registers to itself.
+        collection: Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: true,
+        }),
+    };
+    // What Blitz registers in the font context it makes when it gets none.
+    fonts
+        .collection
+        .register_fonts(Blob::new(Arc::new(blitz_dom::BULLET_FONT) as _), None);
+    Mutex::new(fonts)
+});
+
+/// The font context for a new document: a copy of [`FONTS`], whose system fonts it
+/// shares without scanning them again.
+fn fonts() -> FontContext {
+    FONTS.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 /// The process-wide engine: wakes the views when one of their pages has news.
 pub(crate) struct Engine {
     views: RefCell<Vec<WeakEntity<OriginalView>>>,
@@ -57,6 +89,15 @@ impl Engine {
     /// The engine, started on first use.
     pub(crate) fn get(cx: &mut App) -> &Engine {
         if !cx.has_global::<Engine>() {
+            // The first document waits for the scan only if it isn't done yet.
+            let warm = std::thread::Builder::new()
+                .name("original-html-fonts".into())
+                .spawn(|| {
+                    LazyLock::force(&FONTS);
+                });
+            if let Err(error) = warm {
+                tracing::warn!(?error, "can't start a thread for the system fonts");
+            }
             let (tx, rx) = async_channel::bounded::<()>(1);
             cx.set_global(Engine {
                 views: RefCell::new(Vec::new()),
@@ -261,6 +302,12 @@ impl Page {
     /// Parses the current document into a new Blitz document. Its parts load through
     /// [`Page::poll`].
     pub(crate) fn load(&self) {
+        self.load_with_fonts(Some(fonts()));
+    }
+
+    /// [`Page::load`] with `fonts` (`None`: Blitz scans the system's fonts for this
+    /// document, as without [`FONTS`]).
+    fn load_with_fonts(&self, fonts: Option<FontContext>) {
         let (generation, html, url) = {
             let current = self.current.borrow();
             (
@@ -276,6 +323,7 @@ impl Page {
             net_provider: Some(providers.clone()),
             navigation_provider: Some(providers.clone()),
             shell_provider: Some(providers.clone()),
+            font_ctx: fonts,
             style_threading: StyleThreading::Sequential,
             ..DocumentConfig::default()
         };
@@ -1248,6 +1296,87 @@ mod tests {
             );
             eprintln!(
                 "{width}x{height} @{scale}x: full paint {full:?}, hover move + paint {hover:?}, scroll + paint {scroll:?}"
+            );
+        }
+    }
+
+    /// `html` loaded with `fonts` (`None`: Blitz's own font context, which scans the
+    /// system's fonts) and painted at 600×400 CSS pixels on a Retina display.
+    fn render_with_fonts(html: &str, fonts: Option<FontContext>) -> image::RgbaImage {
+        let document = OriginalDocument::build(html, &DocumentOptions::default(), 1);
+        let inbox = Rc::new(Inbox::default());
+        let page = Page::new(
+            document,
+            Rc::new(Parts),
+            inbox.clone(),
+            no_wake(),
+            (1200, 800, 2.),
+        );
+        page.load_with_fonts(fonts);
+        assert!(spin_until(&page, Duration::from_secs(30), || inbox
+            .loaded
+            .get()
+            == Some(1)));
+        page.paint().unwrap()
+    }
+
+    /// Documents get a copy of the fonts scanned once ([`FONTS`]) instead of a scan
+    /// each: they paint exactly what Blitz's own font context painted, list bullets
+    /// (Blitz's bullet font) and the system fonts mail names included, also after
+    /// another document used the shared fonts.
+    #[test]
+    fn shared_fonts_render_like_a_font_scan_per_document() {
+        let html = r#"<style>body { margin: 8px; font-size: 15px; color: #222; }</style>
+            <ul><li>Disc</li><li style="list-style: circle">Circle</li>
+              <li style="list-style: square">Square</li></ul>
+            <ol><li>Decimal</li></ol>
+            <p style="font-family: Arial">Arial <b>bold</b> <i>italic</i></p>
+            <p style="font-family: Georgia, serif">Georgia</p>
+            <p style="font-family: 'Courier New', monospace">Courier New</p>
+            <p style="font-family: system-ui">System UI</p>
+            <p>Grüße, Ελληνικά, 日本語</p>"#;
+        let scanned = render_with_fonts(html, None);
+        assert!(ink(&scanned) > 0.01, "nothing drawn");
+        for _ in 0..2 {
+            let shared = render_with_fonts(html, Some(fonts()));
+            let differ = shared
+                .pixels()
+                .zip(scanned.pixels())
+                .filter(|(a, b)| a != b)
+                .count();
+            assert_eq!(differ, 0);
+        }
+    }
+
+    /// The main thread's work when a message is selected (parse, style, layout and the
+    /// first paint of the table newsletter on a Retina display), with the shared fonts
+    /// and with a scan of the system's fonts per document. Medians of 10.
+    #[test]
+    #[ignore = "timing; run with --nocapture"]
+    fn load_time() {
+        let html = String::from_utf8(fixture("table_newsletter.html")).unwrap();
+        LazyLock::force(&FONTS);
+        for (label, shared) in [("shared fonts", true), ("a font scan per document", false)] {
+            let mut samples: Vec<Duration> = (0..10)
+                .map(|_| {
+                    let document = OriginalDocument::build(&html, &DocumentOptions::default(), 1);
+                    let page = Page::new(
+                        document,
+                        Rc::new(Parts),
+                        Rc::new(Inbox::default()),
+                        no_wake(),
+                        (1400, 1800, 2.),
+                    );
+                    let start = Instant::now();
+                    page.load_with_fonts(shared.then(fonts));
+                    page.paint();
+                    start.elapsed()
+                })
+                .collect();
+            samples.sort();
+            eprintln!(
+                "load and first paint, {label}: {:?}",
+                samples[samples.len() / 2]
             );
         }
     }

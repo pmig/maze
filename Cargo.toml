@@ -109,6 +109,10 @@ blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["
 blitz-html = { version = "=0.3.0-beta.4", default-features = false }
 blitz-paint = { version = "=0.3.0-beta.4", default-features = false }
 blitz-traits = { version = "=0.3.0-beta.4", default-features = false }
+# Blitz's text layout and font database, at the version blitz-dom uses: html_view
+# scans the system's fonts once and gives every document a copy (`fonts` in its
+# engine) instead of a scan per document.
+parley = { version = "0.12", default-features = false }
 # CPU rendering into an image (no window renderers). `multithreading`: vello_cpu
 # rasterizes on up to 8 threads (one more crate, `ordered-channel`); a Retina frame of
 # a newsletter takes 2.5 ms, a hover or scroll 1.7 ms (`paint_time` in html_view).
