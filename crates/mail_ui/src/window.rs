@@ -125,7 +125,7 @@ enum MailAccount {
 }
 /// The layout is saved this long after its last change.
 const LAYOUT_SAVE_DELAY: Duration = Duration::from_millis(400);
-/// The sync icon turns at least this long after "Sync Now".
+/// The sync icon shows a sync at least this long after "Sync Now".
 const SYNC_FEEDBACK: Duration = Duration::from_millis(1_500);
 
 /// Opens the main window. Returns its handle and root view (for
@@ -264,7 +264,7 @@ pub struct MailWindow {
     names: NameRng,
     settings_file: Option<SettingsFile>,
     save_task: Option<Task<()>>,
-    /// Set for a moment after "Sync Now", so the sync icon turns at once, before the
+    /// Set for a moment after "Sync Now", so the sync icon shows a sync at once, before the
     /// sync engine reports progress.
     sync_requested: Option<Task<()>>,
     /// "Sync activity" is open; the task re-renders it while it is.
@@ -1979,7 +1979,7 @@ impl MailWindow {
 
     // ---- sync -----------------------------------------------------------------------
 
-    /// "Sync Now": asks every account to sync, and turns the sync icon for a moment.
+    /// "Sync Now": asks every account to sync, and lights up the sync icon for a moment.
     fn sync_now(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Err(error) = self.source.sync_now() {
             tracing::warn!(%error, "sync now failed");
@@ -2029,7 +2029,7 @@ impl MailWindow {
         self.sync_activity.is_some()
     }
 
-    /// Whether "Sync Now" was just asked for (the icon turns until the sync shows up).
+    /// Whether "Sync Now" was just asked for (the icon shows a sync until the sync engine reports one).
     pub fn is_sync_requested(&self) -> bool {
         self.sync_requested.is_some()
     }
@@ -3897,7 +3897,7 @@ mod tests {
     }
 
     /// The title bar's sync button, `cmd-shift-t` and `F5` sync every account; the
-    /// icon turns while a sync runs and flags problems; the palette has "Mail: Sync Now".
+    /// icon lights up while a sync runs and flags problems; the palette has "Mail: Sync Now".
     #[gpui::test]
     fn the_sync_button_syncs_and_shows_the_sync_state(cx: &mut TestAppContext) {
         use crate::source::{SourceStatus, SyncState};
@@ -3913,7 +3913,7 @@ mod tests {
         });
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
-        assert!(cx.debug_bounds("sync-now-spinning").is_none(), "up to date");
+        assert!(cx.debug_bounds("sync-now-syncing").is_none(), "up to date");
         assert!(cx.debug_bounds("sync-now-problem").is_none());
 
         let button = cx.debug_bounds("sync-now").expect("the sync button");
@@ -3922,13 +3922,13 @@ mod tests {
         cx.simulate_click(button.center(), gpui::Modifiers::none());
         cx.run_until_parked();
         assert_eq!(fake.sync_requests(), 1);
-        // It turns at once, before the sync engine reports anything.
+        // It lights up at once, before the sync engine reports anything.
         assert!(view.read_with(cx, |w, _| w.is_sync_requested()));
-        assert!(cx.debug_bounds("sync-now-spinning").is_some());
+        assert!(cx.debug_bounds("sync-now-syncing").is_some());
         cx.executor().advance_clock(SYNC_FEEDBACK);
         cx.run_until_parked();
         assert!(!view.read_with(cx, |w, _| w.is_sync_requested()));
-        assert!(cx.debug_bounds("sync-now-spinning").is_none());
+        assert!(cx.debug_bounds("sync-now-syncing").is_none());
 
         cx.simulate_keystrokes("cmd-shift-t");
         cx.simulate_keystrokes("f5");
@@ -3936,7 +3936,7 @@ mod tests {
         cx.executor().advance_clock(SYNC_FEEDBACK);
         cx.run_until_parked();
 
-        // While an account syncs, the icon turns.
+        // While an account syncs, the icon is lit.
         fake.set_status(SourceStatus {
             sync: SyncState::Syncing {
                 account: "Work".into(),
@@ -3957,10 +3957,10 @@ mod tests {
             );
         });
         cx.run_until_parked();
-        assert!(cx.debug_bounds("sync-now-spinning").is_some());
+        assert!(cx.debug_bounds("sync-now-syncing").is_some());
         assert!(cx.debug_bounds("sync-now-problem").is_none());
 
-        // A problem shows a warning dot, and the icon stands still.
+        // A problem shows a warning dot, and the icon isn't lit.
         fake.set_status(SourceStatus {
             sync: SyncState::Message {
                 text: "Work: Offline".into(),
@@ -3972,7 +3972,7 @@ mod tests {
         view.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
         assert!(cx.debug_bounds("sync-now-problem").is_some());
-        assert!(cx.debug_bounds("sync-now-spinning").is_none());
+        assert!(cx.debug_bounds("sync-now-syncing").is_none());
 
         let labels: Vec<String> = cx.update(|_, cx| {
             crate::command_palette::palette_entries(cx.all_action_names())

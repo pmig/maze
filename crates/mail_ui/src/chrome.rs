@@ -2,12 +2,10 @@
 //! the title bar's sync button.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, App, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Transformation, Window, div,
-    percentage, prelude::FluentBuilder as _, px,
+    App, InteractiveElement as _, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
@@ -414,13 +412,14 @@ impl RenderOnce for MailStatusBar {
     }
 }
 
-/// How long the sync icon takes for one turn.
-const SYNC_SPIN: Duration = Duration::from_millis(1_000);
-
 /// The title bar's sync button, next to New Message: syncs every account. The icon
-/// spins while a sync runs (or was just asked for), and a warning dot with the reason
-/// in the tooltip shows a problem (offline, sign-in required, an error), the same state
-/// the status bar shows.
+/// takes the accent color while a sync runs (or was just asked for), and a warning dot
+/// with the reason in the tooltip shows a problem (offline, sign-in required, an
+/// error), the same state the status bar shows.
+///
+/// The icon doesn't spin: an animation redraws the whole window on every frame, so for
+/// as long as a sync ran (minutes, when an account catches up) the main thread was busy
+/// drawing and selecting a message lagged.
 #[derive(IntoElement)]
 pub(crate) struct SyncButton {
     sync: SyncState,
@@ -434,7 +433,7 @@ impl SyncButton {
         Self { sync, requested }
     }
 
-    /// Whether the icon spins, the problem to flag, and the tooltip.
+    /// Whether a sync runs (or was just asked for), the problem to flag, and the tooltip.
     fn state(&self) -> (bool, Option<SharedString>, SharedString) {
         match &self.sync {
             SyncState::Syncing {
@@ -467,17 +466,13 @@ impl SyncButton {
 
 impl RenderOnce for SyncButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (spinning, problem, tooltip) = self.state();
+        let (syncing, problem, tooltip) = self.state();
         let icon = Icon::new(IconName::RefreshCw).xsmall();
-        let icon = if spinning {
+        let icon = if syncing {
             div()
-                .debug_selector(|| "sync-now-spinning".to_owned())
+                .debug_selector(|| "sync-now-syncing".to_owned())
                 .flex()
-                .child(icon.with_animation(
-                    "sync-now-spin",
-                    Animation::new(SYNC_SPIN).repeat(),
-                    |icon, delta| icon.transform(Transformation::rotate(percentage(delta))),
-                ))
+                .child(icon.text_color(cx.theme().primary))
                 .into_any_element()
         } else {
             icon.into_any_element()

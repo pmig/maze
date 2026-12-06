@@ -850,9 +850,9 @@ the Trash folders in the background too, set `"sync_trash": true` (or per accoun
 `"accounts": { "Work": { "sync_trash": true } }`) and restart Maze. To sync all of them right away, click the
 sync button in the title bar, next to **+** (New Message), press `cmd-shift-t`
 (Thunderbird's "Get All New Messages"; `F5` works too), or run "Mail: Sync Now" from the
-command palette. The icon turns while a sync runs. When sync has a problem (offline, the
-account needs you to sign in again, an error), the button shows a warning dot and its
-tooltip says why, like the status bar at the bottom.
+command palette. The icon takes the accent color while a sync runs. When sync has a
+problem (offline, the account needs you to sign in again, an error), the button shows a
+warning dot and its tooltip says why, like the status bar at the bottom.
 
 To see exactly what is syncing, click the sync status at the bottom left of the status
 bar ("Up to date", "Syncing…", "Offline"). **Sync activity** opens above it, with one
