@@ -117,7 +117,7 @@ parley = { version = "0.12", default-features = false }
 # rasterizes on up to 8 threads (one more crate, `ordered-channel`); a Retina frame of
 # a newsletter takes 2.5 ms, a hover or scroll 1.7 ms (`paint_time` in html_view).
 anyrender = { version = "0.14", default-features = false }
-anyrender_vello_cpu = { version = "0.18", default-features = false, features = ["multithreading"] }
+anyrender_vello_cpu = { version = "0.19", default-features = false, features = ["multithreading"] }
 cursor-icon = "1"
 html5ever = "0.40.1"
 linkify = "0.12.0"
