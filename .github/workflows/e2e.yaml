@@ -56,8 +56,9 @@ jobs:
           path: target/stalwart
           key: stalwart-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/imap/tests/support/fetch-stalwart.sh') }}
 
+      # An absolute path: nextest runs each test in its crate's directory.
       - name: Fetch Stalwart
-        run: echo "MAZEMAIL_STALWART_BIN=$(sh crates/imap/tests/support/fetch-stalwart.sh target/stalwart)" >> "$GITHUB_ENV"
+        run: echo "MAZEMAIL_STALWART_BIN=$(sh crates/imap/tests/support/fetch-stalwart.sh "$GITHUB_WORKSPACE/target/stalwart")" >> "$GITHUB_ENV"
 
       - name: End-to-end tests
         env:
