@@ -1310,7 +1310,7 @@ impl MessageView {
                 }
             }))
             // Scrolling moves the text under the pointer: the next move looks again.
-            .on_scroll_wheel(cx.listener(|this, _, _, cx| {
+            .on_scroll(cx.listener(|this, _, _, cx| {
                 this.probed_at = None;
                 this.hover_link(None, cx);
             }))
@@ -1332,7 +1332,7 @@ impl Render for MessageView {
         let theme = cx.theme();
         // `place=pane`: the keymap lets up and down move through the list from the
         // message pane, but not from a message tab.
-        let mut key_context = KeyContext::new_with_defaults();
+        let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
         key_context.add("MessageView");
         if self.place == ViewPlace::Pane {
             key_context.set("place", "pane");

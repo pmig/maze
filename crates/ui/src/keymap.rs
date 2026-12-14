@@ -367,7 +367,7 @@ impl KeymapFile {
                         predicate.clone(),
                         section.use_key_equivalents,
                         input,
-                        cx.keyboard_mapper().as_ref(),
+                        cx,
                     )
                     .map_err(|error| BindingErrorKind::InvalidKeystroke(error.keystroke))
                 });

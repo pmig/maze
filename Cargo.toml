@@ -56,9 +56,9 @@ async-trait = "0.1"
 aws-lc-rs = "1.18"
 base64 = "0.23"
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
-gpui = { package = "gpui-pre", version = "=0.3.9" }
+gpui = { package = "gpui-pre", version = "=0.3.10" }
 gpui-kit = "0.8"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.9" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10" }
 bitflags = { version = "2", features = ["serde"] }
 blake3 = { version = "1", features = ["zeroize"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
@@ -78,7 +78,7 @@ libc = "0.2"
 # every TLS client in Maze) and the platform certificate verifier; messages are built
 # elsewhere.
 lettre = { version = "0.11.24", default-features = false, features = ["smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
-mail-auth = { version = "0.15.1", default-features = false, features = ["aws-lc-rs", "arc"] }
+mail-auth = { version = "0.17.2", default-features = false, features = ["aws-lc-rs", "arc"] }
 notify = "9"
 # New-mail notifications (ADR-021): the freedesktop D-Bus service on Linux, over zbus
 # on Tokio. On macOS, UNUserNotificationCenter through mac-usernotifications (the
@@ -86,15 +86,15 @@ notify = "9"
 notify-rust = { version = "4.18.2", default-features = false, features = ["z-with-tokio"] }
 mac-usernotifications = { version = "0.3.1", default-features = false }
 psl = "2.1"
-quick_cache = "0.7"
+quick_cache = "0.8"
 rayon = "1.12"
-# SVG favicons rendered to a bitmap (PLAN-contacts §3b); the version GPUI already uses.
-resvg = { version = "0.50", default-features = false }
+# SVG favicons rendered to a bitmap (PLAN-contacts §3b).
+resvg = { version = "0.51", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
 rpassword = "7"
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
-rusqlite = { version = "0.38", default-features = false, features = ["array", "backup", "bundled-sqlcipher", "cache", "functions"] }
-rusqlite_migration = "2.4"
+rusqlite = { version = "0.43", default-features = false, features = ["array", "backup", "bundled-sqlcipher", "cache", "functions"] }
+rusqlite_migration = "2.9"
 ruzstd = "0.9"
 schemars = "1"
 security-framework = { version = "3", features = ["OSX_10_15"] }
@@ -105,19 +105,19 @@ semver = { version = "1", features = ["serde"] }
 # inline SVG) and no web fonts (the CSP allows none). `system-fonts`: the fonts mail
 # names (Arial, Helvetica, Georgia) come from the system; `floats`: CSS `float`,
 # common in mail layouts (images beside text, responsive columns).
-blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["system-fonts", "floats"] }
-blitz-html = { version = "=0.3.0-beta.4", default-features = false }
-blitz-paint = { version = "=0.3.0-beta.4", default-features = false }
-blitz-traits = { version = "=0.3.0-beta.4", default-features = false }
+blitz-dom = { version = "=0.3.0-beta.7", default-features = false, features = ["system-fonts", "floats"] }
+blitz-html = { version = "=0.3.0-beta.7", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.7", default-features = false }
+blitz-traits = { version = "=0.3.0-beta.7", default-features = false }
 # Blitz's text layout and font database, at the version blitz-dom uses: html_view
 # scans the system's fonts once and gives every document a copy (`fonts` in its
 # engine) instead of a scan per document.
-parley = { version = "0.12", default-features = false }
+parley = { version = "0.14", default-features = false }
 # CPU rendering into an image (no window renderers). `multithreading`: vello_cpu
 # rasterizes on up to 8 threads (one more crate, `ordered-channel`); a Retina frame of
 # a newsletter takes 2.5 ms, a hover or scroll 1.7 ms (`paint_time` in html_view).
-anyrender = { version = "0.14", default-features = false }
-anyrender_vello_cpu = { version = "0.18", default-features = false, features = ["multithreading"] }
+anyrender = { version = "0.16", default-features = false }
+anyrender_vello_cpu = { version = "0.20", default-features = false, features = ["multithreading"] }
 cursor-icon = "1"
 html5ever = "0.40.1"
 linkify = "0.12.0"
@@ -126,7 +126,7 @@ mail-builder = { version = "2.0", default-features = false }
 # fzf-style fuzzy matching for the folder pickers (Helix's matcher).
 nucleo-matcher = "0.3"
 # HTML quotes of replies become Markdown (PLAN §4.10).
-htmd = "0.6.0"
+htmd = "0.7.0"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # One crypto provider for all of rustls: aws-lc-rs. mail-auth and reqwest need it
 # anyway; a second provider (ring) would leave rustls without a process-wide default.

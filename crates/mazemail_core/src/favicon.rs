@@ -540,20 +540,19 @@ pub(crate) fn normalize(bytes: &[u8], content_type: Option<&str>) -> Option<Vec<
 fn render_svg(bytes: &[u8]) -> Option<image::RgbaImage> {
     use resvg::{tiny_skia, usvg};
     let default_data = usvg::ImageHrefResolver::default_data_resolver();
-    let options = usvg::Options {
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(move |mime, data, options| {
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(move |mime, data, options, resolvers| {
                 if mime.contains("svg") {
                     None
                 } else {
-                    default_data(mime, data, options)
+                    default_data(mime, data, options, resolvers)
                 }
             }),
-            resolve_string: Box::new(|_, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        ..usvg::Options::default()
     };
-    let tree = usvg::Tree::from_data(bytes, &options).ok()?;
+    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers).ok()?;
     let size = tree.size();
     let longest = size.width().max(size.height());
     if !longest.is_finite() || longest <= 0.0 {

@@ -2387,7 +2387,7 @@ impl ThreadList {
                 let modifiers = event.modifiers();
                 if modifiers.shift {
                     this.extend_to(ix, cx);
-                } else if modifiers.secondary() {
+                } else if modifiers.secondary(cx) {
                     this.toggle_row(ix, cx);
                 } else {
                     this.select(ix, cx);
@@ -3280,7 +3280,7 @@ impl TableDelegate for ThreadTable {
                 let modifiers = event.modifiers();
                 if modifiers.shift {
                     list.update(cx, |list, cx| list.extend_to(row_ix, cx)).ok();
-                } else if modifiers.secondary() {
+                } else if modifiers.secondary(cx) {
                     list.update(cx, |list, cx| list.toggle_row(row_ix, cx)).ok();
                 }
             })

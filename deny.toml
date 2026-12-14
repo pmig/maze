@@ -51,6 +51,13 @@ allow = [
   "Unlicense",
   "Zlib",
 ]
+# SQLCipher's sources for rusqlite's `bundled-sqlcipher`: SQLite is in the public
+# domain (its "blessing"), and the bundle carries libtomcrypt (WTFPL), which Maze doesn't
+# build (SQLCipher uses CommonCrypto on macOS and the system's libcrypto on Linux). Both
+# are compatible with GPL-3.0-or-later; allowed for this crate only.
+exceptions = [
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
+]
 
 [bans]
 multiple-versions = "allow"

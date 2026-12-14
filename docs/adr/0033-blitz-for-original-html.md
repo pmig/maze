@@ -40,7 +40,7 @@ a few milliseconds (below).
 ## Decision
 
 The original view uses **Blitz** (`blitz-dom`, `blitz-html`, `blitz-paint`,
-`blitz-traits` 0.3.0-beta.4, pinned exactly) with `anyrender_vello_cpu` for CPU
+`blitz-traits` 0.3.0-beta.7, pinned exactly) with `anyrender_vello_cpu` for CPU
 rasterizing. The engine is part of every build, on macOS and Linux: there is no
 cargo feature for it and no build without it, so every `cargo build`, test run and CI
 job builds and tests it. App bundles are built for release tags only (ADR-011); CI on
@@ -84,9 +84,9 @@ job builds and tests it. App bundles are built for release tags only (ADR-011); 
   limitation it works around and can go when Blitz handles it.
 - **Tests.** `html_view`'s engine tests (rendering, no network, no script, hover,
   cursor, copy, repaints), regression tests on two anonymized real mails (GitHub's
-  Dependabot digest, Google Flights' price tracking) and 266 Web Platform Tests
+  Dependabot digest, Google Flights' price tracking) and 265 Web Platform Tests
   reftests from the table, presentational-hint and list directories, run through the
-  sanitizer, the rewrite and Blitz (`crates/html_view/tests/wpt`). 102 pass;
+  sanitizer, the rewrite and Blitz (`crates/html_view/tests/wpt`). 113 pass;
   `expectations.txt` lists the others with the Blitz issue or Maze cause each waits
   for; the run fails when that list is out of date in either direction.
 

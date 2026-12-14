@@ -214,11 +214,12 @@ mod blitz_view {
     use std::rc::Rc;
     use std::sync::Arc;
 
-    use blitz_traits::events::MouseEventButton;
+    use blitz_traits::events::{BlitzWheelPhase, BlitzWheelSource, MouseEventButton};
     use cursor_icon::CursorIcon;
     use gpui::{
         Bounds, Context, CursorStyle, InteractiveElement as _, IntoElement, MouseButton,
-        ParentElement as _, Pixels, RenderImage, ScrollDelta, Styled as _, Window, canvas, div, px,
+        ParentElement as _, Pixels, RenderImage, ScrollDelta, Styled as _, TouchPhase, Window,
+        canvas, div, px,
     };
     use image::Frame;
 
@@ -445,17 +446,27 @@ mod blitz_view {
                     cx.notify();
                 }
             }))
-            .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
                 if let Some(state) = &this.page {
-                    let delta = match event.delta {
-                        ScrollDelta::Pixels(delta) => delta,
-                        ScrollDelta::Lines(lines) => {
-                            gpui::point(px(lines.x * LINE_HEIGHT), px(lines.y * LINE_HEIGHT))
-                        }
+                    // Lines come from a mouse wheel's notches, pixels from a trackpad.
+                    let (delta, source) = match event.delta {
+                        ScrollDelta::Pixels(delta) => (delta, BlitzWheelSource::Finger),
+                        ScrollDelta::Lines(lines) => (
+                            gpui::point(px(lines.x * LINE_HEIGHT), px(lines.y * LINE_HEIGHT)),
+                            BlitzWheelSource::Wheel,
+                        ),
+                    };
+                    let phase = match event.touch_phase {
+                        TouchPhase::Started => BlitzWheelPhase::Started,
+                        TouchPhase::Moved => BlitzWheelPhase::Moved,
+                        TouchPhase::Ended => BlitzWheelPhase::Ended,
+                        TouchPhase::Cancelled => BlitzWheelPhase::Cancelled,
                     };
                     state.page.wheel(
                         (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y))),
                         state.point(event.position),
+                        phase,
+                        source,
                     );
                     cx.notify();
                 }

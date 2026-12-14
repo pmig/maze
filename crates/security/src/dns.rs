@@ -174,7 +174,10 @@ impl StaticDns {
         let keep_existing = self
             .records
             .get(&name)
-            .is_some_and(|existing| !matches!(existing, TxtRecord::Error(_)));
+            // A record that didn't parse is `Invalid`; a name without one, `Error`.
+            .is_some_and(|existing| {
+                !matches!(existing, TxtRecord::Error(_) | TxtRecord::Invalid { .. })
+            });
         if !keep_existing {
             self.records.insert(name, parsed);
         }

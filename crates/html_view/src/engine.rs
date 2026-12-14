@@ -30,12 +30,14 @@ use blitz_dom::{
 };
 use blitz_html::HtmlDocument;
 use blitz_traits::events::{
-    BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, MouseEventButton,
-    MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
+    BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase,
+    BlitzWheelSource, MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
+    UiEventData,
 };
 use blitz_traits::navigation::{NavigationOptions, NavigationProvider};
 use blitz_traits::net::{Body, Bytes, Method, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, ShellProvider, Viewport};
+use blitz_traits::time::Timestamp;
 use cursor_icon::CursorIcon;
 use gpui::{App, AsyncApp, Global, WeakEntity};
 use url::Url;
@@ -250,8 +252,8 @@ impl Loaded {
     /// and when a media query turned cells that had been inline back into cells (a
     /// newsletter's mobile layout, left when the view got wider), their content went
     /// missing. A full rebuild adds about 0.5 ms to a resize frame.
-    fn resolve(&mut self, now: f64) {
-        self.document.resolve(now);
+    fn resolve(&mut self, now: Timestamp) {
+        self.document.resolve_frame(now);
         // A resolve that waits for stylesheets didn't lay out: the next one rebuilds.
         if !self.document.has_pending_critical_resources() {
             self.document.set_incremental_layout(true);
@@ -284,6 +286,11 @@ impl Page {
     /// refused from now on); the page shows it after [`Page::load`].
     pub(crate) fn switch_to(&self, document: OriginalDocument, parts: Rc<dyn PartSource>) {
         *self.current.borrow_mut() = Current { document, parts };
+    }
+
+    /// Now on the page's clock, which Blitz times frames and events by.
+    fn now(&self) -> Timestamp {
+        Timestamp::from_duration(self.started.elapsed())
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -324,6 +331,8 @@ impl Page {
             navigation_provider: Some(providers.clone()),
             shell_provider: Some(providers.clone()),
             font_ctx: fonts,
+            // Its animations, clicks and scroll gestures run on the page's clock.
+            time_origin: self.now(),
             style_threading: StyleThreading::Sequential,
             ..DocumentConfig::default()
         };
@@ -347,7 +356,7 @@ impl Page {
         };
         let providers = loaded.providers.clone();
         self.answer(&providers);
-        loaded.resolve(self.started.elapsed().as_secs_f64());
+        loaded.resolve(self.now());
         // Resolving can ask for images it found in styles.
         self.answer(&providers);
 
@@ -464,7 +473,7 @@ impl Page {
     pub(crate) fn paint(&self) -> Option<image::RgbaImage> {
         let mut loaded = self.loaded.borrow_mut();
         let loaded = loaded.as_mut()?;
-        loaded.resolve(self.started.elapsed().as_secs_f64());
+        loaded.resolve(self.now());
         let document: &mut BaseDocument = &mut loaded.document;
         if document.has_pending_critical_resources() {
             return None;
@@ -524,7 +533,7 @@ impl Page {
             return;
         };
         let event = self.pointer_event(point, MouseEventButton::Main, buttons);
-        self.dispatch(UiEvent::PointerMove(event));
+        self.dispatch(UiEventData::PointerMove(event));
         self.update_status();
     }
 
@@ -540,18 +549,28 @@ impl Page {
         };
         let event = self.pointer_event(point, button, buttons);
         self.dispatch(if down {
-            UiEvent::PointerDown(event)
+            UiEventData::PointerDown(event)
         } else {
-            UiEvent::PointerUp(event)
+            UiEventData::PointerUp(event)
         });
         self.update_status();
     }
 
-    /// A wheel scroll by `delta` CSS pixels (positive `y`: towards the top) at `point`.
-    pub(crate) fn wheel(&self, delta: (f64, f64), point: (f32, f32)) {
+    /// A wheel scroll by `delta` CSS pixels (positive `y`: towards the top) at `point`,
+    /// where `phase` falls in a trackpad gesture and what `source` drives it (Blitz locks
+    /// a trackpad gesture to its main axis).
+    pub(crate) fn wheel(
+        &self,
+        delta: (f64, f64),
+        point: (f32, f32),
+        phase: BlitzWheelPhase,
+        source: BlitzWheelSource,
+    ) {
         let coords = self.coords(point);
-        self.dispatch(UiEvent::Wheel(BlitzWheelEvent {
+        self.dispatch(UiEventData::Wheel(BlitzWheelEvent {
             delta: BlitzWheelDelta::Pixels(delta.0, delta.1),
+            phase,
+            source,
             coords,
             buttons: MouseEventButtons::None,
             mods: Default::default(),
@@ -600,7 +619,7 @@ impl Page {
         buttons: MouseEventButtons,
     ) -> BlitzPointerEvent {
         BlitzPointerEvent {
-            id: BlitzPointerId::Mouse,
+            id: BlitzPointerId::MOUSE,
             is_primary: true,
             coords: self.coords(point),
             button,
@@ -612,15 +631,17 @@ impl Page {
         }
     }
 
-    fn dispatch(&self, event: UiEvent) {
+    fn dispatch(&self, event: UiEventData) {
         {
             let mut loaded = self.loaded.borrow_mut();
             let Some(loaded) = loaded.as_mut() else {
                 return;
             };
             // Hit testing needs an up-to-date layout.
-            loaded.resolve(self.started.elapsed().as_secs_f64());
-            EventDriver::new(&mut loaded.document, NoopEventHandler).handle_ui_event(event);
+            let now = self.now();
+            loaded.resolve(now);
+            EventDriver::new(&mut loaded.document, NoopEventHandler)
+                .handle_ui_event(UiEvent::new(event, now));
         }
         self.poll();
     }
@@ -1288,7 +1309,12 @@ mod tests {
                     .map(|i| {
                         let start = Instant::now();
                         let delta = if i % 2 == 0 { -40. } else { 40. };
-                        page.wheel((0., delta), (300., 300.));
+                        page.wheel(
+                            (0., delta),
+                            (300., 300.),
+                            BlitzWheelPhase::Moved,
+                            BlitzWheelSource::Wheel,
+                        );
                         page.paint().unwrap();
                         start.elapsed()
                     })
