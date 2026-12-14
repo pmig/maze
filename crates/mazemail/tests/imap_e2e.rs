@@ -43,7 +43,13 @@ struct Env {
 
 impl Env {
     fn command(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_mazemail"));
+        // E2E in CI runs CI's build from a nextest archive, extracted elsewhere: nextest
+        // says at run time where `mazemail` is now, Cargo's path is where it was built.
+        let mazemail = std::env::var_os("NEXTEST_BIN_EXE_mazemail").map_or_else(
+            || PathBuf::from(env!("CARGO_BIN_EXE_mazemail")),
+            PathBuf::from,
+        );
+        let mut command = Command::new(mazemail);
         command
             .env("MAZEMAIL_DATA_DIR", &self.data)
             .env("MAZEMAIL_CONFIG_DIR", &self.config)
