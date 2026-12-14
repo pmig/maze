@@ -5,10 +5,12 @@ allowBuilds:
   workerd: false
   sharp: false
 
-# undici below 7.30.1 has known vulnerabilities (cache poisoning on redirects, TLS
-# validation bypass, denial of service); miniflare (wrangler) pins an older 7.x.
+# css-what below 8.1.0 has known vulnerabilities (CSS injection through the selectors it
+# writes back, stack overflows on deeply nested selectors); svgo 4.1.0 (Astro's) and its
+# css-select 6 still ask for 7.x. 8.x is ESM-only, which both import as such (and
+# Node 24 can `require()`). Drop it once svgo asks for css-what 8.1.
 overrides:
-  "undici@>=7.0.0 <7.30.1": 7.30.1
+  "css-what@<8.1.0": 8.1.0
 
 # @emnapi/runtime is a devDependency (1.11.3) only to settle a peer: since astro 7.4.7
 # it would otherwise resolve to 2.0.0-beta.2 for @astrojs/check too, whose

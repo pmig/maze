@@ -19,3 +19,19 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
+
+  # The website (website/, pnpm). Its pull requests merge only after the website's own
+  # "Check and build" job passes (website.yaml), not just CI.
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps(website)"
+    groups:
+      website-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Follows the Node major in website/.node-version, bumped by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

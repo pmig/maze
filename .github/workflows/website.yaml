@@ -82,6 +82,36 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
 
+  # Dependabot's website pull requests: auto-merge (still gated on the required checks)
+  # goes on once the site builds, and off again when a rebase breaks it.
+  dependabot-auto-merge:
+    name: Dependabot auto-merge
+    needs: build
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        # No checkout here, so no website/.
+        working-directory: .
+    steps:
+      - name: Squash-merge when the checks pass, if the site builds
+        run: |
+          if [ "$BUILD" = success ]; then
+            gh pr merge --auto --squash "$PR_URL"
+          elif [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          fi
+        env:
+          BUILD: ${{ needs.build.result }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     name: Deploy to Cloudflare
     needs: build
