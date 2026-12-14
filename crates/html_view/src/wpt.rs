@@ -354,18 +354,16 @@ fn wpt_reftests() {
     let tests = reftests();
     assert!(!tests.is_empty(), "no reftests in {}", root().display());
     let expectations_path = root().join("expectations.txt");
-    // `FAIL <path>`, optionally followed by `# <what it's waiting for>`.
-    let notes: std::collections::HashMap<String, String> =
-        std::fs::read_to_string(&expectations_path)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|line| line.strip_prefix("FAIL "))
-            .map(|rest| match rest.split_once('#') {
-                Some((path, note)) => (path.trim().to_owned(), note.trim().to_owned()),
-                None => (rest.trim().to_owned(), String::new()),
-            })
-            .collect();
-    let expected_failures: Vec<String> = notes.keys().cloned().collect();
+    let expectations: Vec<Expectation> = std::fs::read_to_string(&expectations_path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(Expectation::parse)
+        .collect();
+    let expected_failures: Vec<&str> = expectations
+        .iter()
+        .filter(|expectation| expectation.applies_here())
+        .map(|expectation| expectation.path.as_str())
+        .collect();
 
     // Every thread renders with pages of its own.
     let next = AtomicUsize::new(0);
@@ -391,40 +389,143 @@ fn wpt_reftests() {
 
     let passed = results.iter().filter(|(_, pass)| *pass).count();
     eprintln!("WPT reftests: {passed} of {} pass", results.len());
+    let failing: Vec<&str> = results
+        .iter()
+        .filter(|(_, pass)| !pass)
+        .map(|(path, _)| path.as_str())
+        .collect();
     if std::env::var_os("MAZEMAIL_WPT_UPDATE").is_some() {
+        // The run only sees this OS: another OS's failures stay listed for it.
+        let mut updated: Vec<Expectation> = expectations
+            .iter()
+            .filter(|expectation| {
+                !expectation.applies_here() && !failing.contains(&expectation.path.as_str())
+            })
+            .cloned()
+            .collect();
+        for path in &failing {
+            let listed = expectations
+                .iter()
+                .find(|expectation| expectation.path == *path);
+            updated.push(Expectation {
+                path: (*path).to_owned(),
+                // Listed for this OS, it stays this OS's; otherwise it fails everywhere.
+                os: listed
+                    .and_then(|expectation| expectation.os.clone())
+                    .filter(|os| os == std::env::consts::OS),
+                note: listed
+                    .map(|expectation| expectation.note.clone())
+                    .unwrap_or_default(),
+            });
+        }
+        updated.sort_by(|a, b| a.path.cmp(&b.path));
         let mut list = String::from(
             "# WPT reftests that fail in the original view today (see README.maze.md), each\n\
-             # with what it's waiting for. Regenerate with MAZEMAIL_WPT_UPDATE=1 (notes stay).\n",
+             # with what it's waiting for. FAIL(<os>): only there, its fonts differ.\n\
+             # Regenerate with MAZEMAIL_WPT_UPDATE=1 (notes and other OSes' entries stay).\n",
         );
-        for (path, _) in results.iter().filter(|(_, pass)| !pass) {
-            match notes.get(path).filter(|note| !note.is_empty()) {
-                Some(note) => list.push_str(&format!("FAIL {path}  # {note}\n")),
-                None => list.push_str(&format!("FAIL {path}\n")),
-            }
+        for expectation in &updated {
+            list.push_str(&expectation.line());
         }
         std::fs::write(&expectations_path, list).unwrap();
         return;
     }
-    let newly_failing: Vec<&str> = results
+    let newly_failing: Vec<&str> = failing
         .iter()
-        .filter(|(path, pass)| !pass && !expected_failures.contains(path))
-        .map(|(path, _)| path.as_str())
+        .copied()
+        .filter(|path| !expected_failures.contains(path))
         .collect();
     let newly_passing: Vec<&str> = results
         .iter()
-        .filter(|(path, pass)| *pass && expected_failures.contains(path))
+        .filter(|(path, pass)| *pass && expected_failures.contains(&path.as_str()))
         .map(|(path, _)| path.as_str())
         .collect();
     assert!(
         newly_failing.is_empty() && newly_passing.is_empty(),
-        "WPT reftests changed (update tests/wpt/expectations.txt, MAZEMAIL_WPT_UPDATE=1):\n\
-         failing now: {newly_failing:#?}\npassing now: {newly_passing:#?}"
+        "WPT reftests changed on {} (update tests/wpt/expectations.txt, \
+         MAZEMAIL_WPT_UPDATE=1):\nfailing now: {newly_failing:#?}\npassing now: {newly_passing:#?}",
+        std::env::consts::OS,
     );
+}
+
+/// A line of `expectations.txt`: `FAIL <path>`, or `FAIL(<os>) <path>` for a test that
+/// fails only on that OS (`std::env::consts::OS`; the system fonts differ), optionally
+/// followed by `# <what it's waiting for>`.
+#[derive(Clone, PartialEq, Debug)]
+struct Expectation {
+    path: String,
+    os: Option<String>,
+    note: String,
+}
+
+impl Expectation {
+    fn parse(line: &str) -> Option<Self> {
+        let rest = line.strip_prefix("FAIL")?;
+        let (os, rest) = match rest.strip_prefix('(') {
+            Some(rest) => {
+                let (os, rest) = rest.split_once(')')?;
+                (Some(os.trim().to_owned()), rest)
+            }
+            None => (None, rest),
+        };
+        let rest = rest.strip_prefix(' ')?;
+        let (path, note) = rest.split_once('#').unwrap_or((rest, ""));
+        Some(Self {
+            path: path.trim().to_owned(),
+            os,
+            note: note.trim().to_owned(),
+        })
+    }
+
+    fn applies_here(&self) -> bool {
+        self.os
+            .as_deref()
+            .is_none_or(|os| os == std::env::consts::OS)
+    }
+
+    fn line(&self) -> String {
+        let status = match &self.os {
+            Some(os) => format!("FAIL({os})"),
+            None => "FAIL".to_owned(),
+        };
+        match self.note.as_str() {
+            "" => format!("{status} {}\n", self.path),
+            note => format!("{status} {}  # {note}\n", self.path),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expectation_lines() {
+        let everywhere = Expectation::parse("FAIL a/b.html  # Blitz #1 (why)").unwrap();
+        assert_eq!(
+            everywhere,
+            Expectation {
+                path: "a/b.html".into(),
+                os: None,
+                note: "Blitz #1 (why)".into(),
+            }
+        );
+        assert!(everywhere.applies_here());
+        assert_eq!(everywhere.line(), "FAIL a/b.html  # Blitz #1 (why)\n");
+
+        let elsewhere = Expectation::parse("FAIL(plan9) c.xht").unwrap();
+        assert_eq!(elsewhere.os.as_deref(), Some("plan9"));
+        assert_eq!(elsewhere.note, "");
+        assert!(!elsewhere.applies_here());
+        assert_eq!(elsewhere.line(), "FAIL(plan9) c.xht\n");
+
+        let here = format!("FAIL({}) d.html", std::env::consts::OS);
+        assert!(Expectation::parse(&here).unwrap().applies_here());
+
+        for not_an_expectation in ["# FAIL a.html", "", "FAILED a.html", "FAIL(linux a.html"] {
+            assert_eq!(Expectation::parse(not_an_expectation), None);
+        }
+    }
 
     #[test]
     fn fuzzy_forms() {

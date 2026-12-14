@@ -32,6 +32,12 @@ specs, not only against the mail fixtures.
   MAZEMAIL_WPT_UPDATE=1 cargo nextest run -p html_view -E 'test(wpt_reftests)'
   ```
 
+  The tests render with the system's fonts, so a few pass on one OS and fail on the
+  other: `FAIL(linux)` or `FAIL(macos)` lists a test for that OS only (CI runs both). A
+  run regenerates the list for its own OS and keeps the other's entries. A test it
+  takes off the list may still fail on the other OS: when CI says so, list it as
+  `FAIL(<the other OS>)`.
+
 To update to another WPT commit: sparse-check out the directories above plus
 `css/reference`, `css/CSS2/reference`, `css/support` and `common` into an empty
 directory, then run `python3 -I select.py <checkout> <this directory> <directories…>`

@@ -1,5 +1,6 @@
 # WPT reftests that fail in the original view today (see README.maze.md), each
-# with what it's waiting for. Regenerate with MAZEMAIL_WPT_UPDATE=1 (notes stay).
+# with what it's waiting for. FAIL(<os>): only there, its fonts differ.
+# Regenerate with MAZEMAIL_WPT_UPDATE=1 (notes and other OSes' entries stay).
 FAIL css/CSS2/tables/border-collapse-006.html  # Blitz #386, #504 (collapsed borders)
 FAIL css/CSS2/tables/border-collapse-empty-row.html  # Blitz #386, #504 (collapsed borders)
 FAIL css/CSS2/tables/border-collapse-offset-001.xht  # Blitz #386, #504 (collapsed borders)
@@ -72,13 +73,23 @@ FAIL css/CSS2/tables/table-anonymous-objects-097.xht  # Blitz #1430 (anonymous t
 FAIL css/CSS2/tables/table-anonymous-objects-098.xht  # Blitz #1430 (anonymous table boxes); Maze: sanitizer drops <body> attributes
 FAIL css/CSS2/tables/table-anonymous-objects-167.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-168.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-177.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-178.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-179.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-180.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-181.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-182.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-183.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-184.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-189.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-190.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-191.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-anonymous-objects-192.xht  # Blitz #1430 (anonymous table boxes)
-FAIL css/CSS2/tables/table-anonymous-objects-213.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-197.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-198.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-199.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(linux) css/CSS2/tables/table-anonymous-objects-200.xht  # Blitz #1430 (anonymous table boxes)
+FAIL(macos) css/CSS2/tables/table-anonymous-objects-213.xht  # Blitz #1430 (anonymous table boxes)
 FAIL css/CSS2/tables/table-backgrounds-bc-cell-001.xht  # Blitz #386, #504 (collapsed borders)
 FAIL css/CSS2/tables/table-backgrounds-bc-colgroup-001.xht  # Blitz #386, #504 (collapsed borders)
 FAIL css/CSS2/tables/table-backgrounds-bc-column-001.xht  # Blitz #386, #504 (collapsed borders)
