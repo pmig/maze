@@ -3,7 +3,11 @@ name: Semantic PR title
 # Squash merges use the PR title as the commit message, and release-please reads it,
 # so the title has to be a conventional commit (PLAN §4.16).
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it in public repositories by default since
+  # 2026-12-02 (the run ends in startup_failure, so the required check never reports).
+  # The action only reads the title, and the read-only token of pull_request is enough
+  # for that, also for forks and Dependabot.
+  pull_request:
     # reopened: the release PR is opened with GITHUB_TOKEN, which starts no workflow,
     # so a maintainer closes and reopens it to run the checks
     types: [opened, edited, synchronize, reopened]
