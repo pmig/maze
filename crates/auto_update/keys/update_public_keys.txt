@@ -5,9 +5,13 @@
 # new key, ship a release signed with the old one, then sign with the new key and
 # remove the old one.
 #
-# The matching private key lives only in the CI secret UPDATE_SIGNING_KEY.
+# The matching private key lives only in the CI secret UPDATE_SIGNING_KEY of the
+# `manifests` environment (docs/releasing.md).
 # The environment variable MAZEMAIL_UPDATE_PUBLIC_KEYS (keys separated by commas or
 # whitespace) replaces this list at build time, e.g. for forks.
 #
 # While this list is empty, release builds can't verify manifests and the updater
 # stays disabled.
+
+# Created 2026-12-15.
+7hvOGIZlX15EwCOYpHYiuvf1jU77d3yoDoii2fDXpaA=

@@ -42,14 +42,14 @@ release; the site and the Worker deploy on their own (`website.yaml`,
   branch; they now come from the Worker below. Keep `mazemail.dev` under your
   account's *Settings → Pages → Verified domains*, so nobody else can claim a
   subdomain on GitHub Pages.
-- **Environment `releases`:** holds the Cloudflare secrets for `publish-manifests` and
-  the Worker deploy, and must allow release tags (see below).
+- **Environments `manifests`, `releases` and `website`:** each holds its own Cloudflare
+  token. `manifests` (release tags only) also holds `UPDATE_SIGNING_KEY` (see below).
 
 ### Secrets (Settings → Secrets and variables → Actions)
 
 | Secret                       | What it is                                                                                     | Used by                    |
 | ---------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------- |
-| `UPDATE_SIGNING_KEY`         | The content of `update-key.secret` (see step 2), verbatim                                      | update manifests           |
+| `UPDATE_SIGNING_KEY`         | **environment** secret of `manifests`, so only `publish-manifests` on a release tag can read it: the content of `update-key.secret` (see step 2), verbatim | `publish-manifests`        |
 | `CLOUDFLARE_API_TOKEN`       | one per **environment**: `manifests` (KV only), `releases` (deploys the Worker), `website` (the site); see below | `publish-manifests`, `release-worker.yaml` |
 | `CLOUDFLARE_ACCOUNT_ID`      | **repository** secret (shared with the website): the Cloudflare account ID                     | `publish-manifests`, `release-worker.yaml` |
 | `APPLE_CERTIFICATE_P12`      | base64 of the **Developer ID Application** certificate with its private key, exported as `.p12` | `sign-and-notarize-mac`    |
@@ -64,7 +64,7 @@ release; the site and the Worker deploy on their own (`website.yaml`,
 base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE_P12
 gh secret set APPLE_NOTARY_KEY < AuthKey_ABC123XYZ.p8
 base64 -i Maze_Developer_ID.provisionprofile | gh secret set APPLE_PROVISIONING_PROFILE
-gh secret set UPDATE_SIGNING_KEY < update-key.secret
+gh secret set UPDATE_SIGNING_KEY --env manifests < update-key.secret
 ```
 
 #### Creating the Developer ID certificate and profile
@@ -231,8 +231,9 @@ cargo xtask gen-update-key --out-dir ~/maze-update-key
 # public key:  ~/maze-update-key/update-key.pub
 ```
 
-1. Store `update-key.secret` as the secret `UPDATE_SIGNING_KEY` and keep an offline
-   backup in a password manager. Then delete the local copy.
+1. Store `update-key.secret` as the secret `UPDATE_SIGNING_KEY` of the `manifests`
+   environment (`gh secret set UPDATE_SIGNING_KEY --env manifests < update-key.secret`)
+   and keep an offline backup in a password manager. Then delete the local copy.
 2. Add the line from `update-key.pub` to
    [`crates/auto_update/keys/update_public_keys.txt`](../crates/auto_update/keys/update_public_keys.txt)
    in a PR (`chore(auto_update): add the update signing key`) and merge it **before**
