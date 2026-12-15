@@ -177,7 +177,7 @@ pub enum AuthError {
     #[error("the sign-in timed out")]
     Timeout,
 
-    /// No client ID is configured for the provider (`auth.<provider>.client_id`), and
+    /// No client ID is configured for the provider (`auth.<provider>.client_id`) and
     /// the build has no client of its own.
     #[error("no OAuth client ID is configured for {provider} (set auth.{}.client_id)", provider.as_str())]
     MissingClientId {

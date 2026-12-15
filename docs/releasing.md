@@ -271,7 +271,9 @@ of its own, say "Maze"):
    whether agents count.
 
 **Microsoft** (in the [Microsoft Entra admin center](https://entra.microsoft.com/),
-ideally in a tenant with `mazemail.dev` as a verified domain):
+signed in with a work account of an Entra tenant: apps registered with a personal
+Microsoft account can never be publisher verified. A free tenant will do; add
+`mazemail.dev` to it as a custom domain, verified with a DNS record):
 
 1. **App registrations → New registration:** name **Maze**, supported account types
    *Accounts in any organizational directory and personal Microsoft accounts*.
@@ -281,10 +283,11 @@ ideally in a tenant with `mazemail.dev` as a verified domain):
 3. **API permissions** (delegated): `IMAP.AccessAsUser.All` and `SMTP.Send` of *Office
    365 Exchange Online*, `offline_access`, `Contacts.ReadWrite` and
    `Contacts.Read.Shared` of *Microsoft Graph*.
-4. **Branding & properties:** the logo, the home page and privacy policy above, and
+4. **Branding & properties:** the logo, the home page and privacy policy above and
    the publisher domain `mazemail.dev`.
 5. **Publisher verification:** link a Microsoft AI Cloud Partner Program ID (free).
-   Without it, the consent page says "unverified" and many organizations don't let
+   The program verifies an organization (a legal business) and the email domain of
+   its account has to be a verified domain of the tenant. Without it, the consent page says "unverified" and many organizations don't let
    their users consent to the app: an administrator has to.
 6. The **Application (client) ID** from the overview page goes into the variable above.
 
