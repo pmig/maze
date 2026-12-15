@@ -318,9 +318,12 @@ On a Mac that never had Maze (or after removing it and its keychain item):
       Local Folders are listed as skipped), and an IMAP account syncs.
 - [ ] Quitting Maze (`cmd-q`) ends the process and removes `mazemail.sock`; the next
       start opens the same mail without asking for anything.
-- [ ] Linux: `tar --zstd -xf mazemail-0.1.0-alpha.1-linux-x86_64.tar.zst -C ~/.local` and
-      `~/.local/mazemail.app/bin/mazemail --version`; the app starts and stores its key
-      in the Secret Service.
+- [ ] Linux: `tar --zstd -xf mazemail-0.1.0-alpha.1-linux-x86_64.tar.zst` and
+      `mazemail.app/install.sh`; Maze shows up in the app launcher with its icon,
+      `mazemail --version` prints `mazemail 0.1.0-alpha.1`,
+      `ldd ~/.local/mazemail.app/bin/mazemail` finds libxkbcommon in
+      `~/.local/mazemail.app/lib`, and the app starts and stores its key in the Secret
+      Service.
 
 ## 5. After the release
 

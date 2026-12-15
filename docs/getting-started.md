@@ -35,20 +35,38 @@ Applications (or another folder you can write to), so it can update itself.
 
 ### Linux
 
-Download `mazemail-<version>-linux-x86_64.tar.zst` (or `-aarch64`) and unpack it:
+Download `mazemail-<version>-linux-x86_64.tar.zst` (or `-aarch64`), unpack it anywhere
+and run the installer inside:
 
 ```sh
-tar --zstd -xf mazemail-*-linux-x86_64.tar.zst -C ~/.local
-~/.local/mazemail.app/bin/mazemail
+tar --zstd -xf mazemail-*-linux-x86_64.tar.zst
+mazemail.app/install.sh
 ```
 
-`mazemail.app/share/` holds a desktop entry (`dev.mazemail.maze.desktop`) and the icon;
-copy them to `~/.local/share/` to get Maze into your launcher. The desktop entry
-registers Maze for `mailto:` links; to make Maze the app that opens them, run
-`xdg-mime default dev.mazemail.maze.desktop x-scheme-handler/mailto`. On Linux, Maze keeps its key in the Secret Service (GNOME Keyring, KWallet),
-which must be running, and runs agents in bubblewrap (`bwrap`), which must be installed
-if you use them. Linux builds don't include the original HTML engine yet; they show
-every message in the [reader](#reading-mail-reader-and-original).
+The installer needs no root. It copies Maze to `~/.local/mazemail.app`, where Maze
+updates itself, links the `mazemail` command into `~/.local/bin` and adds Maze to your
+app launcher (`~/.local/share/applications/dev.mazemail.maze.desktop` and the icon).
+Afterwards the unpacked folder can go; to repair the launcher entry, run
+`~/.local/mazemail.app/install.sh`. The launcher entry registers Maze for `mailto:`
+links; to make Maze the app that opens them, run
+`xdg-mime default dev.mazemail.maze.desktop x-scheme-handler/mailto` (the installer
+reminds you).
+
+The tarball runs on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later)
+and brings the X11 keyboard libraries it needs in `mazemail.app/lib`; fonts, D-Bus and
+the graphics driver come from your system. Maze keeps its key in the Secret Service
+(GNOME Keyring, KWallet), which must be running, and runs agents in bubblewrap
+(`bwrap`), which must be installed if you use them.
+
+To uninstall, quit Maze and remove what the installer added. Your mail
+(`~/.local/share/mazemail`), settings (`~/.config/mazemail`) and the storage key in the
+Secret Service stay until you delete them too:
+
+```sh
+rm -rf ~/.local/mazemail.app ~/.local/bin/mazemail \
+  ~/.local/share/applications/dev.mazemail.maze.desktop \
+  ~/.local/share/icons/hicolor/*/apps/dev.mazemail.maze.*
+```
 
 ### From source
 

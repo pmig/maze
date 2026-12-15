@@ -104,12 +104,13 @@ Homebrew cask (see [ADR-010](docs/adr/0010-auto-update.md)).
 
 ### Linux
 
-Download `mazemail-<version>-linux-<arch>.tar.zst` from the same page and unpack it to
-`~/.local/`:
+Download `mazemail-<version>-linux-<arch>.tar.zst` from the same page, unpack it and
+run the installer inside. It puts Maze into `~/.local` and your app launcher, without
+root, and Maze updates itself there:
 
 ```sh
-tar --zstd -xf mazemail-*-linux-x86_64.tar.zst -C ~/.local
-~/.local/mazemail.app/bin/mazemail
+tar --zstd -xf mazemail-*-linux-x86_64.tar.zst
+mazemail.app/install.sh
 ```
 
 ### Build from source

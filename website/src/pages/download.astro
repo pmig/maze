@@ -62,16 +62,16 @@ const file = (os: string, arch: string, ext: string) =>
           <span class="badge badge--planned">preview</span>
         </div>
         <p class="muted">
-          A tarball for x86_64 and aarch64 is built with every release. Linux gets less testing
-          than macOS for now; packaging (Flatpak) is coming.
+          A tarball for x86_64 and aarch64 is built with every release. Its installer puts Maze
+          into <code>~/.local</code> and your app launcher, without root, and Maze updates itself
+          there. Linux gets less testing than macOS for now; packaging (Flatpak) is coming.
         </p>
         <div class="buttons">
           <a class="button" href={release.linux.x86_64}><Icon name="download" /> x86_64</a>
           <a class="button" href={release.linux.aarch64}><Icon name="download" /> aarch64</a>
         </div>
-        <pre class="snippet"><code>tar --zstd -C ~/.local \
-  -xf mazemail-*-linux-x86_64.tar.zst
-~/.local/mazemail.app/bin/mazemail</code></pre>
+        <pre class="snippet"><code>tar --zstd -xf mazemail-*-linux-x86_64.tar.zst
+mazemail.app/install.sh</code></pre>
       </article>
 
       <article class="platform">

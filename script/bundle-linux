@@ -3,17 +3,26 @@
 # ~/.local/zed.app so the updater can swap the whole folder in one step:
 #
 #   mazemail.app/
+#   ├─ install.sh                                      script/linux-install.sh: installs into ~/.local
 #   ├─ bin/mazemail                                    GUI and CLI are the same binary
+#   ├─ lib/                                            X11 keyboard libraries (see below)
 #   └─ share/
 #      ├─ applications/dev.mazemail.maze.desktop       Name=Maze, mailto handler
-#      └─ icons/hicolor/512x512/apps/dev.mazemail.maze.png   (if assets/icons/maze.png exists)
+#      └─ icons/hicolor/{512x512,scalable}/apps/dev.mazemail.maze.{png,svg}
 #
-# Output: <out>/mazemail-<version>-linux-<arch>.tar.zst (people unpack it into ~/.local,
-# so it is named after what it contains: mazemail.app)
+# Output: <out>/mazemail-<version>-linux-<arch>.tar.zst. People unpack it anywhere and
+# run mazemail.app/install.sh, which copies the bundle to ~/.local/mazemail.app, links
+# ~/.local/bin/mazemail and installs the launcher entry and the icons.
+#
+# The binary is linked with RPATH $ORIGIN/../lib and bundles the few libraries that
+# minimal or Wayland-only systems may lack (libxkbcommon, libxcb and what they need),
+# copied from the build host. Build on the oldest supported system (the release builds
+# on Ubuntu 22.04), so the binary needs no newer glibc than that.
 #
 # Usage: script/bundle-linux [options]
 #   --target <triple>      Rust target (default: the host's linux-gnu triple)
-#   --binary <path>        use a prebuilt binary instead of running cargo
+#   --binary <path>        use a prebuilt binary instead of running cargo (it needs the
+#                          RPATH $ORIGIN/../lib, see the cargo build below)
 #   --output-dir <dir>     default: dist
 #   -h, --help
 set -euo pipefail
@@ -57,8 +66,11 @@ if [ -z "$version" ]; then
 fi
 
 if [ -z "$binary" ]; then
+  # DT_RPATH (--disable-new-dtags), not DT_RUNPATH: the bundled libraries' own
+  # dependencies (libxcb -> libXau) are found in lib/ too. Like Zed's bundle.
+  export RUSTFLAGS="${RUSTFLAGS:-} -C link-args=-Wl,--disable-new-dtags,-rpath,\$ORIGIN/../lib"
   cargo build --release --locked --target "$target" --package mazemail
-  binary="target/$target/release/mazemail"
+  binary="${CARGO_TARGET_DIR:-target}/$target/release/mazemail"
 fi
 if [ ! -x "$binary" ]; then
   echo "error: binary $binary not found or not executable" >&2
@@ -75,15 +87,41 @@ else
   exit 1
 fi
 
+rpath=$(readelf -d "$binary" | sed -n 's/.*(RPATH).*\[\(.*\)\]$/\1/p')
+# shellcheck disable=SC2016 # a literal $ORIGIN
+if [ "$rpath" != '$ORIGIN/../lib' ]; then
+  echo "error: $binary has no RPATH \$ORIGIN/../lib, so it can't find the bundled libraries" >&2
+  echo "       (build it with RUSTFLAGS='-C link-args=-Wl,--disable-new-dtags,-rpath,\$ORIGIN/../lib')" >&2
+  exit 1
+fi
+
 stage="$out/linux-$arch"
 app="$stage/mazemail.app"
 rm -rf "$app"
-mkdir -p "$app/bin" "$app/share/applications"
+mkdir -p "$app/bin" "$app/lib" "$app/share/applications"
 
 cp "$binary" "$app/bin/mazemail"
 chmod 755 "$app/bin/mazemail"
+cp script/linux-install.sh "$app/install.sh"
+chmod 755 "$app/install.sh"
 
-# The installer (and the updater) rewrite Exec to the absolute install path.
+# An allowlist, not everything ldd finds: glibc must come from the system, and so must
+# the libraries tied to the system's configuration and services (fontconfig, freetype,
+# D-Bus, systemd). Bundling those would also put our older copies of their
+# dependencies (liblzma, libzstd, ...) in front of what the system's libraries need,
+# since the RPATH applies to every library the process loads.
+bundled_libs='^lib(xkbcommon|xkbcommon-x11|xcb|xcb-xkb|Xau|Xdmcp|bsd|md)\.so\.'
+while read -r soname _ path _; do
+  [[ $soname =~ $bundled_libs ]] || continue
+  if [ ! -f "$path" ]; then
+    echo "error: $soname, which $binary needs, is missing on this system" >&2
+    exit 1
+  fi
+  cp -L "$path" "$app/lib/$soname"
+  chmod 644 "$app/lib/$soname"
+done < <(ldd "$binary")
+
+# install.sh and the updater point Exec at the installed binary.
 cat > "$app/share/applications/dev.mazemail.maze.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -94,7 +132,7 @@ Comment=Local-first email client
 Exec=mazemail %u
 Icon=dev.mazemail.maze
 Terminal=false
-Categories=Network;Email;Office;
+Categories=Network;Email;
 MimeType=x-scheme-handler/mailto;
 StartupWMClass=dev.mazemail.maze
 StartupNotify=true
@@ -105,13 +143,16 @@ if [ -f assets/icons/maze.png ]; then
   mkdir -p "$icon_dir"
   cp assets/icons/maze.png "$icon_dir/dev.mazemail.maze.png"
 fi
+icon_dir="$app/share/icons/hicolor/scalable/apps"
+mkdir -p "$icon_dir"
+cp assets/icons/maze.svg "$icon_dir/dev.mazemail.maze.svg"
 
 mkdir -p "$out"
 tarball="$out/mazemail-${version}-linux-${arch}.tar.zst"
 rm -f "$tarball"
 
 tar_opts=()
-if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+if [[ $(tar --version 2>/dev/null) == *"GNU tar"* ]]; then
   tar_opts=(--owner=0 --group=0 --numeric-owner --sort=name)
 fi
 tar -C "$stage" ${tar_opts[@]+"${tar_opts[@]}"} -cf - mazemail.app | "${zstd[@]}" -19 -T0 -q -o "$tarball"
