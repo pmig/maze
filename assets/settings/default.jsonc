@@ -131,9 +131,11 @@
   // syncs, read-only, e.g. "work": { "shared_contacts": ["team@contoso.com"] }.
   "accounts": {},
 
-  // OAuth clients for "Sign in with Google" and "Sign in with Microsoft". Maze has no
-  // Google client ID of its own yet: create an OAuth client of type "Desktop app" in
-  // the Google Cloud console and enter its ID and secret here.
+  // Your own OAuth clients for "Sign in with Google" and "Sign in with Microsoft".
+  // Leave them null to sign in with Maze's own (builds from source have none): a
+  // Google Cloud client of type "Desktop app" (its ID and secret), an Entra app
+  // registration (public client, its application ID). Accounts keep the client they
+  // signed in with; these apply to new sign-ins.
   "auth": {
     "google": {
       "client_id": null,

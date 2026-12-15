@@ -136,6 +136,14 @@ impl OAuthClient {
         &self.provider
     }
 
+    /// The client ID this client signs in with. An account keeps it, so its renewals
+    /// use the same client ([`ProviderRegistry::client_for_account`]).
+    ///
+    /// [`ProviderRegistry::client_for_account`]: crate::ProviderRegistry::client_for_account
+    pub fn client_id(&self) -> &str {
+        self.credentials.client_id()
+    }
+
     /// Runs the whole browser sign-in: starts the loopback listener, opens the
     /// authorization URL with `browser`, waits for the redirect, checks `state` and
     /// exchanges the code.

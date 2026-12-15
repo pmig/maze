@@ -52,6 +52,7 @@ release; the site and the Worker deploy on their own (`website.yaml`,
 | `UPDATE_SIGNING_KEY`         | **environment** secret of `manifests`, so only `publish-manifests` on a release tag can read it: the content of `update-key.secret` (see step 2), verbatim | `publish-manifests`        |
 | `CLOUDFLARE_API_TOKEN`       | one per **environment**: `manifests` (KV only), `releases` (deploys the Worker), `website` (the site); see below | `publish-manifests`, `release-worker.yaml` |
 | `CLOUDFLARE_ACCOUNT_ID`      | **repository** secret (shared with the website): the Cloudflare account ID                     | `publish-manifests`, `release-worker.yaml` |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | the secret of Maze's Google OAuth client ("Desktop app"); see [Maze's OAuth clients](#mazes-oauth-clients). It ships in every copy of Maze, so it isn't really secret, but it stays out of the repository | release builds |
 | `APPLE_CERTIFICATE_P12`      | base64 of the **Developer ID Application** certificate with its private key, exported as `.p12` | `sign-and-notarize-mac`    |
 | `APPLE_CERTIFICATE_PASSWORD` | the password of that `.p12`                                                                    | `sign-and-notarize-mac`    |
 | `APPLE_TEAM_ID`              | the 10-character Apple Team ID                                                                 | signing, entitlements      |
@@ -120,6 +121,10 @@ What happens when secrets are missing:
   **unsigned**, and **no macOS update manifest** is published (the updater rejects
   bundles that aren't signed by our Team ID). The workflow warns but doesn't fail.
 - Without `UPDATE_SIGNING_KEY`, no manifests are published at all.
+- Without `GOOGLE_OAUTH_CLIENT_SECRET` or the variables `GOOGLE_OAUTH_CLIENT_ID` and
+  `MICROSOFT_OAUTH_CLIENT_ID`, the release has no OAuth client of its own for that
+  provider and signing in with it needs one from the settings. The workflow warns but
+  doesn't fail.
 - Without the Cloudflare secrets (or with the placeholder KV namespace id still in
   `releases/wrangler.jsonc`), `publish-manifests` fails after the assets are uploaded;
   fix it and re-run the failed job.
@@ -220,6 +225,73 @@ the KV value (`Content-Type: application/json`, `Cache-Control: public, max-age=
 `404` for everything else and `405` for other methods. It keeps no logs (observability
 off) and has no `*.workers.dev` or preview URL.
 
+### Maze's OAuth clients
+
+Release builds compile in Maze's own OAuth clients, so **Sign in with Google** and
+**Sign in with Microsoft** work without setup ([ADR-034](adr/0034-own-oauth-clients.md)).
+They come from two repository **variables** and one secret, which `release-artifacts`
+passes to the build as `MAZEMAIL_BUILD_GOOGLE_CLIENT_ID`,
+`MAZEMAIL_BUILD_GOOGLE_CLIENT_SECRET` and `MAZEMAIL_BUILD_MICROSOFT_CLIENT_ID`
+(`auth::builtin_credentials`). Builds from source and forks have none: their users
+bring their own client ID and forks register their own clients.
+
+```sh
+gh variable set GOOGLE_OAUTH_CLIENT_ID --body '1234567890-abc.apps.googleusercontent.com'
+gh secret set GOOGLE_OAUTH_CLIENT_SECRET          # GOCSPX-…, pasted at the prompt
+gh variable set MICROSOFT_OAUTH_CLIENT_ID --body '00000000-0000-0000-0000-000000000000'
+```
+
+Both providers want a home page, a privacy policy and the domain they are on:
+`https://mazemail.dev`, `https://mazemail.dev/privacy/` and `mazemail.dev`.
+
+**Google** (in the [Google Cloud console](https://console.cloud.google.com/), a project
+of its own, say "Maze"):
+
+1. **Google Auth Platform → Branding:** app name **Maze**, a support address, the logo
+   (120 × 120 px, from `assets/icons/maze.svg`), the home page and privacy policy
+   above and `mazemail.dev` as an authorized domain. Verify the domain in
+   [Google Search Console](https://search.google.com/search-console) with the same
+   account.
+2. **Audience:** user type *External*, publishing status **In production**. In
+   *Testing*, only listed test users can sign in and their refresh tokens expire after
+   seven days.
+3. **APIs & Services → Library:** enable the **People API** (contacts).
+4. **Data access:** add the scopes `https://mail.google.com/` (restricted),
+   `https://www.googleapis.com/auth/contacts` and
+   `https://www.googleapis.com/auth/contacts.other.readonly` (sensitive).
+5. **Clients → Create client:** type **Desktop app**, name "Maze". Its client ID and
+   secret go into the variable and secret above.
+6. **Verification:** submit the app. Until Google has verified it, its sign-in page
+   warns that the app is unverified and Google caps the number of users. The
+   restricted mail scope needs Google's
+   [restricted scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification),
+   which takes weeks, has to be renewed every year and may include a security
+   assessment (CASA) by a third party. Google ties the assessment to apps whose
+   servers can access the data; Maze keeps mail on your computer, but ask Google
+   whether agents count.
+
+**Microsoft** (in the [Microsoft Entra admin center](https://entra.microsoft.com/),
+ideally in a tenant with `mazemail.dev` as a verified domain):
+
+1. **App registrations → New registration:** name **Maze**, supported account types
+   *Accounts in any organizational directory and personal Microsoft accounts*.
+2. **Authentication:** platform **Mobile and desktop applications** with the redirect
+   URI `http://127.0.0.1` (Maze listens on a random port; Microsoft ignores the port
+   for loopback addresses). No client secret: it's a public client.
+3. **API permissions** (delegated): `IMAP.AccessAsUser.All` and `SMTP.Send` of *Office
+   365 Exchange Online*, `offline_access`, `Contacts.ReadWrite` and
+   `Contacts.Read.Shared` of *Microsoft Graph*.
+4. **Branding & properties:** the logo, the home page and privacy policy above, and
+   the publisher domain `mazemail.dev`.
+5. **Publisher verification:** link a Microsoft AI Cloud Partner Program ID (free).
+   Without it, the consent page says "unverified" and many organizations don't let
+   their users consent to the app: an administrator has to.
+6. The **Application (client) ID** from the overview page goes into the variable above.
+
+Changing a client later only affects new sign-ins: every account keeps the client it
+signed in with and renews only with that one. Accounts of a client that is gone (not
+in the release and not in their settings) have to sign in again, so keep the clients.
+
 ## 2. The update signing key
 
 Do this once, before the first release, because the public key is compiled into the
@@ -314,6 +386,10 @@ On a Mac that never had Maze (or after removing it and its keychain item):
       *Allow once*, `mazemail import <some.mbox> --account <id>` (approve again)
       uploads it into a new folder of an IMAP test account, and after the next sync
       `mazemail search <word>` and `mazemail show <id>` find and render the mail.
+- [ ] With no `auth` in `settings.json`, **Sign in with Google** and **Sign in with
+      Microsoft** in **Add Account** open the providers' consent pages showing
+      **Maze** and the accounts sync. `Determine channel` didn't warn about the OAuth
+      clients.
 - [ ] Importing a Thunderbird profile brings over its IMAP accounts (POP3 accounts and
       Local Folders are listed as skipped), and an IMAP account syncs.
 - [ ] Quitting Maze (`cmd-q`) ends the process and removes `mazemail.sock`; the next

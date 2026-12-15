@@ -161,6 +161,21 @@ can still learn when you load images: that the message was opened, when, and fro
 which IP address (and roughly where, from that address); which images you loaded if
 their URLs are unique to you. Tracking pixels Maze recognizes are dropped even then.
 
+## Signing in with Google and Microsoft
+
+**Sign in with Google** and **Sign in with Microsoft** use OAuth2 with PKCE in your
+browser. Releases sign in with Maze's own OAuth clients: a Google Cloud client of type
+"Desktop app" and a Microsoft Entra app registration, a public client without a
+secret. The Google client's "secret" ships in every copy of Maze, as with every desktop
+app, so it doesn't protect anything; PKCE and the loopback redirect to `127.0.0.1` do.
+The sign-in and every token renewal go straight from your computer to Google or
+Microsoft: Maze has no server in between and the providers' consent pages show what
+Maze may access. Refresh tokens are kept in the encrypted database (above).
+
+With your own client (`auth.google.client_id`, `auth.microsoft.client_id`), sign-ins
+use that instead. Each account remembers which client it signed in with and renews only
+with that one.
+
 ## Contacts from Google and Microsoft
 
 When you connect an account's Google or Microsoft contacts

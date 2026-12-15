@@ -971,8 +971,9 @@ pub enum UpdateInstall {
     NotifyOnly,
 }
 
-/// OAuth client registrations (PLAN §4.6). Maze ships no Google client ID until the
-/// app is verified (CONCEPT §6): bring your own from the Google Cloud console.
+/// Your own OAuth client registrations (PLAN §4.6), instead of Maze's: releases sign
+/// in with Maze's own Google and Microsoft clients (builds from source have none).
+/// Accounts keep the client they signed in with; these apply to new sign-ins.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AuthSettings {
@@ -986,8 +987,8 @@ pub struct AuthSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct GoogleAuthSettings {
-    /// The OAuth client ID (`….apps.googleusercontent.com`). `null`: "Sign in with
-    /// Google" is unavailable.
+    /// The client ID of your own OAuth client (`….apps.googleusercontent.com`).
+    /// `null`: Maze's own client.
     pub client_id: Option<String>,
     /// The client secret Google issues to desktop clients. It ships with every copy
     /// of an app, so it isn't really secret, but Google requires it.
@@ -998,8 +999,7 @@ pub struct GoogleAuthSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct MicrosoftAuthSettings {
-    /// The application (client) ID. `null`: "Sign in with Microsoft" is unavailable
-    /// until Maze's own registration is configured.
+    /// The application (client) ID of your own app registration. `null`: Maze's own.
     pub client_id: Option<String>,
     /// The directory new sign-ins use: "common" (work, school and personal
     /// accounts), "organizations" (work and school accounts), "consumers" (personal
