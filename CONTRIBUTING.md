@@ -114,13 +114,16 @@ anything.
   auto-updater. There is deliberately **no Homebrew cask, tap or formula** and no other
   macOS package manager, because a package manager would compete with the updater for
   the same app bundle (ADR-010). Please don't open PRs that add one.
-- **Linux:** a `.tar.zst` with `mazemail.app/{bin,share}`. Flatpak or distro packages
-  are a possible later option, with the updater disabled by a build flag.
+- **Linux:** a `.tar.zst` with `mazemail.app/{install.sh,bin,lib,share}`, like Zed's.
+  `install.sh` (`script/linux-install.sh`) copies it to `~/.local/mazemail.app` and adds
+  the CLI link and the launcher entry; `lib/` holds the X11 keyboard libraries, which the
+  binary finds through its RPATH. Flatpak or distro packages are a possible later option,
+  with the updater disabled by a build flag.
 
 The scripts live in `script/`: `bundle-mac`, `package-mac`, `sign-and-notarize-mac`,
-`bundle-linux`, `generate-manifests`, `semver-gt`, `dev-bundle` and `dev-codesign`, with
-`lib/mac-bundle.bash` shared by `bundle-mac` and `dev-bundle`. They are plain bash and
-should stay shellcheck-clean.
+`bundle-linux`, `linux-install.sh`, `generate-manifests`, `semver-gt`, `dev-bundle` and
+`dev-codesign`, with `lib/mac-bundle.bash` shared by `bundle-mac` and `dev-bundle`.
+They are plain bash and should stay shellcheck-clean.
 
 ## Security
 
