@@ -4,6 +4,7 @@
       "release-type": "simple",
       "exclude-paths": ["website", "releases"],
       "include-v-in-tag": false,
+      "include-component-in-tag": false,
       "prerelease": true,
       "versioning": "prerelease",
       "prerelease-type": "alpha",
