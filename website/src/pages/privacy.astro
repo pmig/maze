@@ -1,0 +1,26 @@
+---
+// The privacy policy, rendered from docs/privacy.md in the repository so the site and
+// GitHub show the same text. Google and Microsoft link here from their consent pages
+// (docs/releasing.md, "Maze's OAuth clients").
+import Base from "../layouts/Base.astro";
+import { Content } from "../../../docs/privacy.md";
+---
+
+<Base
+  title="Privacy policy"
+  description="What personal data reaches the people behind Maze (almost none), what Maze sends to others when you use its features and which rights you have."
+>
+  <div class="frame">
+    <article class="section policy">
+      <div class="prose">
+        <Content />
+      </div>
+    </article>
+  </div>
+</Base>
+
+<style>
+  .policy .prose {
+    max-width: 80ch;
+  }
+</style>
