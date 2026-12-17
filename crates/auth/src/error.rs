@@ -177,11 +177,26 @@ pub enum AuthError {
     #[error("the sign-in timed out")]
     Timeout,
 
-    /// No client ID is configured for the provider (`auth.<provider>.client_id`).
+    /// No client ID is configured for the provider (`auth.<provider>.client_id`) and
+    /// the build has no client of its own.
     #[error("no OAuth client ID is configured for {provider} (set auth.{}.client_id)", provider.as_str())]
     MissingClientId {
         /// Which provider.
         provider: ProviderKind,
+    },
+
+    /// An account signed in with an OAuth client that neither the settings
+    /// (`auth.<provider>.client_id`) nor this build of Maze has any more. Its refresh
+    /// token only works with that client, so it has to sign in again.
+    #[error(
+        "this account signed in with the {provider} OAuth client {client_id}, which Maze isn't set up with any more (auth.{}.client_id); sign in again",
+        provider.as_str()
+    )]
+    ClientNotConfigured {
+        /// Which provider.
+        provider: ProviderKind,
+        /// The client ID the account signed in with.
+        client_id: String,
     },
 
     /// An endpoint URL isn't acceptable (not HTTPS and not loopback).

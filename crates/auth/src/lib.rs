@@ -64,6 +64,7 @@ pub use error::{ADMIN_CONSENT_EXPLANATION, AuthError, OAuthErrorDetails, ReauthR
 pub use mazemail_types::{InvalidTenant, MicrosoftTenant};
 pub use provider::{
     ClientCredentials, ParseProviderKindError, Provider, ProviderKind, ProviderRegistry,
+    builtin_credentials,
 };
 pub use secret::{
     AccountSecrets, FileSecretStore, MemorySecretStore, SERVICE, SecretKey, SecretKind,

@@ -768,8 +768,9 @@ static REGISTRY: &[CommandSpec] = &[
                keeps the password (or the sign-in) in its encrypted storage and starts syncing. \
                The password is read from the terminal without echo, or from stdin with \
                --password-stdin; it is never a command-line argument. With --oauth google or \
-               --oauth microsoft, Maze opens the browser for the sign-in instead (Google needs \
-               auth.google.client_id in settings.json). Microsoft sign-ins use the \
+               --oauth microsoft, Maze opens the browser for the sign-in instead, with Maze's \
+               own OAuth client or yours from auth.<provider>.client_id in settings.json. \
+               Microsoft sign-ins use the \
                auth.microsoft.tenant setting (default common); --tenant overrides it for this \
                account, e.g. with your organization's tenant ID or domain when its app \
                registration only allows its own accounts. The IMAP host, port and security are detected \

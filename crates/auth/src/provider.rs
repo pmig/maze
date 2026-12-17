@@ -585,11 +585,62 @@ fn is_loopback(url: &Url) -> bool {
     }
 }
 
-/// The OAuth providers Maze knows, with the client credentials from settings.
+/// Maze's own OAuth client for `kind`, compiled in from the environment at build
+/// time. Release builds set it (docs/releasing.md):
+///
+/// - Google: `MAZEMAIL_BUILD_GOOGLE_CLIENT_ID` and `MAZEMAIL_BUILD_GOOGLE_CLIENT_SECRET`,
+///   a "Desktop app" client. Google requires its secret, which ships with every copy
+///   of the app and so isn't secret.
+/// - Microsoft: `MAZEMAIL_BUILD_MICROSOFT_CLIENT_ID`, a public client without secret.
+///
+/// `None` when the build has none (builds from source, forks): then only a client
+/// from the settings (`auth.<provider>.client_id`) signs in. Blank values count as
+/// unset and a Google client without its secret too.
+pub fn builtin_credentials(kind: ProviderKind) -> Option<ClientCredentials> {
+    match kind {
+        ProviderKind::Google => ClientCredentials::from_settings(
+            option_env!("MAZEMAIL_BUILD_GOOGLE_CLIENT_ID"),
+            option_env!("MAZEMAIL_BUILD_GOOGLE_CLIENT_SECRET"),
+        )
+        .filter(|credentials| credentials.client_secret().is_some()),
+        ProviderKind::Microsoft => ClientCredentials::from_settings(
+            option_env!("MAZEMAIL_BUILD_MICROSOFT_CLIENT_ID"),
+            None,
+        ),
+    }
+}
+
+/// The client credentials of one provider: the configured ones (settings) and the
+/// build's own ([`builtin_credentials`]). New sign-ins use the configured client, else
+/// the built-in one; an account renews with whichever it signed in with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Clients {
+    configured: Option<ClientCredentials>,
+    builtin: Option<ClientCredentials>,
+}
+
+impl Clients {
+    fn effective(&self) -> Option<ClientCredentials> {
+        self.configured.clone().or_else(|| self.builtin.clone())
+    }
+
+    /// The configured or built-in client with `client_id`.
+    fn find(&self, client_id: &str) -> Option<&ClientCredentials> {
+        [self.configured.as_ref(), self.builtin.as_ref()]
+            .into_iter()
+            .flatten()
+            .find(|credentials| credentials.client_id() == client_id)
+    }
+}
+
+/// The OAuth providers Maze knows, with the client credentials from settings and the
+/// build's own clients.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderRegistry {
     google: Provider,
     microsoft: Provider,
+    google_clients: Clients,
+    microsoft_clients: Clients,
 }
 
 impl Default for ProviderRegistry {
@@ -599,13 +650,15 @@ impl Default for ProviderRegistry {
 }
 
 impl ProviderRegistry {
-    /// The built-in providers, without client credentials. There's no bundled Google
-    /// client ID (bring your own, CONCEPT §6), and the Maze Entra app ID comes from
-    /// settings too until it is registered.
+    /// The built-in providers, without client credentials: add the build's own
+    /// clients with [`ProviderRegistry::set_builtin_credentials`] and the settings'
+    /// with [`ProviderRegistry::set_credentials`].
     pub fn new() -> Self {
         Self {
             google: Provider::builtin(ProviderKind::Google),
             microsoft: Provider::builtin(ProviderKind::Microsoft),
+            google_clients: Clients::default(),
+            microsoft_clients: Clients::default(),
         }
     }
 
@@ -616,9 +669,22 @@ impl ProviderRegistry {
         self
     }
 
-    /// Sets or clears a provider's client credentials, e.g. after a settings change.
+    /// Sets or clears a provider's configured client credentials, e.g. after a settings
+    /// change. Without them, sign-ins use the built-in client, if any.
     pub fn set_credentials(&mut self, kind: ProviderKind, credentials: Option<ClientCredentials>) {
-        self.slot(kind).credentials = credentials;
+        self.clients_mut(kind).configured = credentials;
+        self.apply_clients(kind);
+    }
+
+    /// Sets the build's own client of a provider ([`builtin_credentials`]), used when
+    /// no client is configured and by accounts that signed in with it.
+    pub fn set_builtin_credentials(
+        &mut self,
+        kind: ProviderKind,
+        credentials: Option<ClientCredentials>,
+    ) {
+        self.clients_mut(kind).builtin = credentials;
+        self.apply_clients(kind);
     }
 
     /// Uses `tenant` for Microsoft sign-ins (`auth.microsoft.tenant`).
@@ -632,10 +698,13 @@ impl ProviderRegistry {
         self.microsoft.tenant()
     }
 
-    /// Replaces a provider wholesale (custom endpoints, tests).
+    /// Replaces a provider wholesale (custom endpoints, tests). Its credentials become
+    /// the configured ones.
     pub fn set_provider(&mut self, provider: Provider) {
         let kind = provider.kind;
+        self.clients_mut(kind).configured = provider.credentials.clone();
         *self.slot(kind) = provider;
+        self.apply_clients(kind);
     }
 
     /// The provider of `kind`.
@@ -673,11 +742,59 @@ impl ProviderRegistry {
         })
     }
 
+    /// The [`OAuthClient`] an existing account renews its sign-in with: `tenant`'s
+    /// endpoints for Microsoft (as [`ProviderRegistry::client_for_tenant`]) and the
+    /// client it signed in with, `signed_in_with`, its refresh token only works with.
+    /// That client must still be the configured or the built-in one, else this fails
+    /// with [`AuthError::ClientNotConfigured`]. `None` (accounts from before Maze
+    /// remembered the client): the client new sign-ins use.
+    pub fn client_for_account(
+        &self,
+        kind: ProviderKind,
+        tenant: Option<&MicrosoftTenant>,
+        signed_in_with: Option<&str>,
+    ) -> Result<OAuthClient, AuthError> {
+        let mut provider = self.get(kind).clone();
+        if let Some(tenant) = tenant {
+            provider = provider.with_tenant(tenant);
+        }
+        if let Some(client_id) = signed_in_with {
+            let credentials = self.clients(kind).find(client_id).cloned().ok_or_else(|| {
+                AuthError::ClientNotConfigured {
+                    provider: kind,
+                    client_id: client_id.to_owned(),
+                }
+            })?;
+            provider = provider.with_credentials(credentials);
+        }
+        OAuthClient::new(provider)
+    }
+
     fn slot(&mut self, kind: ProviderKind) -> &mut Provider {
         match kind {
             ProviderKind::Google => &mut self.google,
             ProviderKind::Microsoft => &mut self.microsoft,
         }
+    }
+
+    fn clients(&self, kind: ProviderKind) -> &Clients {
+        match kind {
+            ProviderKind::Google => &self.google_clients,
+            ProviderKind::Microsoft => &self.microsoft_clients,
+        }
+    }
+
+    fn clients_mut(&mut self, kind: ProviderKind) -> &mut Clients {
+        match kind {
+            ProviderKind::Google => &mut self.google_clients,
+            ProviderKind::Microsoft => &mut self.microsoft_clients,
+        }
+    }
+
+    /// Gives the provider the credentials new sign-ins use.
+    fn apply_clients(&mut self, kind: ProviderKind) {
+        let credentials = self.clients(kind).effective();
+        self.slot(kind).credentials = credentials;
     }
 }
 
@@ -948,6 +1065,90 @@ mod tests {
                 .map(Provider::kind),
             Some(ProviderKind::Microsoft)
         );
+    }
+
+    #[test]
+    fn builtin_clients_sign_in_unless_one_is_configured() {
+        use ProviderKind::Microsoft;
+        let mut registry = ProviderRegistry::new();
+        registry.set_builtin_credentials(Microsoft, Some(ClientCredentials::new("maze-app")));
+        assert_eq!(registry.client(Microsoft).unwrap().client_id(), "maze-app");
+
+        registry.set_credentials(Microsoft, Some(ClientCredentials::new("own-app")));
+        assert_eq!(registry.client(Microsoft).unwrap().client_id(), "own-app");
+
+        // Accounts renew with the client they signed in with, either one.
+        for id in ["maze-app", "own-app"] {
+            let client = registry
+                .client_for_account(Microsoft, None, Some(id))
+                .unwrap();
+            assert_eq!(client.client_id(), id);
+        }
+        // Accounts from before Maze remembered the client use the current one.
+        let client = registry.client_for_account(Microsoft, None, None).unwrap();
+        assert_eq!(client.client_id(), "own-app");
+        assert!(matches!(
+            registry.client_for_account(Microsoft, None, Some("gone")),
+            Err(AuthError::ClientNotConfigured {
+                provider: ProviderKind::Microsoft,
+                ref client_id,
+            }) if client_id == "gone"
+        ));
+
+        // Without the setting, sign-ins go back to Maze's own client and accounts of
+        // the removed one have to sign in again.
+        registry.set_credentials(Microsoft, None);
+        assert_eq!(registry.client(Microsoft).unwrap().client_id(), "maze-app");
+        assert!(matches!(
+            registry.client_for_account(Microsoft, None, Some("own-app")),
+            Err(AuthError::ClientNotConfigured { .. })
+        ));
+
+        // The account's tenant applies as well.
+        let contoso = MicrosoftTenant::parse("contoso.com").unwrap();
+        let client = registry
+            .client_for_account(Microsoft, Some(&contoso), Some("maze-app"))
+            .unwrap();
+        assert_eq!(
+            client.provider().token_endpoint().as_str(),
+            "https://login.microsoftonline.com/contoso.com/oauth2/v2.0/token"
+        );
+    }
+
+    #[test]
+    fn an_account_keeps_its_clients_secret() {
+        use ProviderKind::Google;
+        let mut registry = ProviderRegistry::new();
+        registry.set_builtin_credentials(
+            Google,
+            Some(ClientCredentials::new("maze.apps.googleusercontent.com").with_secret("maze-s")),
+        );
+        registry.set_credentials(
+            Google,
+            Some(ClientCredentials::new("own.apps.googleusercontent.com").with_secret("own-s")),
+        );
+        for (id, secret) in [
+            ("maze.apps.googleusercontent.com", "maze-s"),
+            ("own.apps.googleusercontent.com", "own-s"),
+        ] {
+            let client = registry.client_for_account(Google, None, Some(id)).unwrap();
+            let credentials = client.provider().credentials().unwrap();
+            assert_eq!(credentials.client_id(), id);
+            assert_eq!(credentials.client_secret().unwrap().expose(), secret);
+        }
+    }
+
+    #[test]
+    fn replacing_a_provider_keeps_the_builtin_client() {
+        use ProviderKind::Microsoft;
+        let mut registry = ProviderRegistry::new();
+        registry.set_builtin_credentials(Microsoft, Some(ClientCredentials::new("maze-app")));
+        registry.set_provider(Provider::builtin(Microsoft));
+        assert_eq!(registry.client(Microsoft).unwrap().client_id(), "maze-app");
+        registry.set_provider(
+            Provider::builtin(Microsoft).with_credentials(ClientCredentials::new("test-app")),
+        );
+        assert_eq!(registry.client(Microsoft).unwrap().client_id(), "test-app");
     }
 
     #[test]

@@ -103,6 +103,21 @@ jobs:
           fi
           echo "sign=$sign" >> "$GITHUB_OUTPUT"
 
+      # Maze's own OAuth clients are compiled into the release (crates/auth,
+      # builtin_credentials). Without them, people need their own client ID to sign in
+      # with Google or Microsoft (docs/releasing.md).
+      - name: Check Maze's OAuth clients
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          MICROSOFT_OAUTH_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_CLIENT_ID }}
+        run: |
+          for var in GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET MICROSOFT_OAUTH_CLIENT_ID; do
+            if [ -z "${!var}" ]; then
+              echo "::warning::$var is not set: this release has no OAuth client of its own for that provider, so signing in needs one from the settings"
+            fi
+          done
+
   build:
     name: Build (${{ matrix.os }} ${{ matrix.arch }})
     needs: prepare
@@ -161,6 +176,11 @@ jobs:
 
       - name: Bundle Maze.app
         if: matrix.os == 'macos'
+        env:
+          # Maze's own OAuth clients, compiled in (crates/auth, builtin_credentials).
+          MAZEMAIL_BUILD_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+          MAZEMAIL_BUILD_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          MAZEMAIL_BUILD_MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_CLIENT_ID }}
         run: |
           args=(--target "$TARGET" --no-package)
           if [ "$SIGN" = true ]; then
@@ -185,6 +205,11 @@ jobs:
 
       - name: Bundle Linux tarball
         if: matrix.os == 'linux'
+        env:
+          # Maze's own OAuth clients, compiled in (crates/auth, builtin_credentials).
+          MAZEMAIL_BUILD_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+          MAZEMAIL_BUILD_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          MAZEMAIL_BUILD_MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_CLIENT_ID }}
         run: script/bundle-linux --target "$TARGET"
 
       - name: Upload to the GitHub Release
