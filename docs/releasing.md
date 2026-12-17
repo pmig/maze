@@ -277,9 +277,12 @@ Microsoft account can never be publisher verified. A free tenant will do; add
 
 1. **App registrations → New registration:** name **Maze**, supported account types
    *Accounts in any organizational directory and personal Microsoft accounts*.
-2. **Authentication:** platform **Mobile and desktop applications** with the redirect
-   URI `http://127.0.0.1` (Maze listens on a random port; Microsoft ignores the port
-   for loopback addresses). No client secret: it's a public client.
+2. **Redirect URI:** `http://127.0.0.1` for *Mobile and desktop applications* (Maze
+   listens on a random port; Microsoft ignores the port for loopback addresses). The
+   portal's redirect URI box refuses `http` with `127.0.0.1`, so set it in
+   **Manifest**: `"publicClient": { "redirectUris": ["http://127.0.0.1"] }`, then
+   **Save**. **Authentication** then lists it under *Mobile and desktop applications*.
+   No client secret: it's a public client.
 3. **API permissions** (delegated): `IMAP.AccessAsUser.All` and `SMTP.Send` of *Office
    365 Exchange Online*, `offline_access`, `Contacts.ReadWrite` and
    `Contacts.Read.Shared` of *Microsoft Graph*.
