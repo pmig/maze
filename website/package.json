@@ -20,19 +20,19 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.4.5",
-    "@astrojs/sitemap": "3.7.4",
-    "@fontsource-variable/ibm-plex-sans": "5.3.0",
-    "@fontsource-variable/lilex": "5.3.0",
-    "astro": "7.4.7",
-    "satteri": "0.10.5",
-    "sharp": "0.35.5"
+    "@astrojs/markdown-satteri": "0.5.0",
+    "@astrojs/sitemap": "3.7.8",
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource-variable/lilex": "5.3.1",
+    "astro": "7.5.2",
+    "satteri": "0.11.7",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@emnapi/runtime": "1.11.3",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "typescript": "6.0.3",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   }
 }
