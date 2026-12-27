@@ -162,7 +162,7 @@ message's body is downloaded when you open it.
   mazemail account add anna@example.com                    # asks for the password
   security find-generic-password -s mail -w | mazemail account add anna@example.com --password-stdin
   mazemail account add anna@company.com --oauth microsoft  # browser sign-in
-  mazemail account add anna@gmail.com --oauth google       # needs auth.google.client_id
+  mazemail account add anna@gmail.com --oauth google       # browser sign-in
   mazemail account add me@example.org --imap-host mail.example.org --imap-port 143 --imap-security starttls
   mazemail account add me@example.org --smtp-host mail.example.org --smtp-port 465 --smtp-security tls
 
@@ -261,19 +261,28 @@ be set per account: `"accounts": { "Work": { "copy_sent_to_inbox": true } }`.
 
 ### Gmail and Google Workspace
 
-The quickest way is an **app password**: turn on 2-Step Verification for the Google
-account, create an app password at <https://myaccount.google.com/apppasswords> and
-enter it in **Add Account** with your Gmail address instead of your normal password.
-Maze detects the server; **Test Connection** checks the login before you add the
-account. Workspace domains whose administrator turned app passwords off need the
-browser sign-in below.
+Choose **Sign in with Google** in **Add Account**. Maze opens Google's page in your
+browser and gets the sign-in back through a loopback address (`http://127.0.0.1:<port>`),
+the same flow Thunderbird uses, with PKCE. It signs in with Maze's own OAuth client, so
+there's nothing to set up. The sign-in goes straight from your computer to Google; Maze
+has no server in between and the refresh token is kept in Maze's encrypted storage.
 
-#### Sign in with Google: bring your own OAuth client ID
+Google reviews apps that can read your mail. Until it has verified Maze's, its page
+says that Google hasn't verified the app (continue with **Advanced** → **Go to Maze**)
+and only a limited number of people can sign in with it. If Google turns you away, use
+an app password or your own OAuth client (below).
 
-Thunderbird's OAuth client IDs belong to Mozilla and can't be reused, and Google
-requires a verification for the full-mail scope (`https://mail.google.com/`) that Maze
-doesn't have yet. Until then you use your own Google Cloud OAuth client, which is
-common practice for open source mail clients:
+An **app password** works too: turn on 2-Step Verification for the Google account,
+create an app password at <https://myaccount.google.com/apppasswords> and enter it in
+**Add Account** with your Gmail address instead of your normal password. Maze detects
+the server; **Test Connection** checks the login before you add the account. Workspace
+domains whose administrator turned app passwords off need the browser sign-in.
+
+#### Your own Google OAuth client
+
+Instead of Maze's client you can sign in with your own Google Cloud OAuth client, for
+example when your organization only allows its own apps. Builds from source have no
+client of their own and always need this:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project.
 2. Configure the **OAuth consent screen**: user type *External* (or *Internal* for a
@@ -295,9 +304,11 @@ common practice for open source mail clients:
 
 Development builds read `~/.config/mazemail-dev/settings.json` instead.
 
-Signing in opens Google's page in your browser and returns to Maze through a loopback
-address (`http://127.0.0.1:<port>`), the same flow Thunderbird uses, with PKCE. If
-Google rejects the client, check these two values.
+New sign-ins use your client from then on; if Google rejects it, check these two
+values. Each account keeps the client it signed in with, so accounts you added before
+keep working with Maze's. To move one to your client, open it in **Edit Account** and
+choose **Sign in with Google again**. An account whose client is gone (you removed it
+from the settings) asks you to sign in again.
 
 #### Google contacts
 
@@ -308,7 +319,8 @@ of the addresses you wrote to, and they are in the [Address Book](#the-address-b
 contacts stay Google's ([ADR-024](adr/0024-server-owned-contacts.md)): Maze keeps an
 encrypted copy on your computer and saves every change to Google.
 
-Your OAuth client needs two more things in the same Google Cloud project, once:
+Maze's own client is set up for this. Your own client needs two more things in the
+same Google Cloud project, once:
 
 1. Under **APIs & Services → Library**, enable the **People API**.
 2. On the **OAuth consent screen** (**Data access** / **Scopes**), add the scopes
@@ -367,8 +379,20 @@ permission, check the scopes in step 2 and connect again.
 
 Microsoft doesn't accept passwords over IMAP any more, so Outlook.com, Hotmail and
 Microsoft 365 accounts always use **Sign in with Microsoft**: OAuth2 with the IMAP and
-SMTP scopes in the browser, like Thunderbird. Maze has no Microsoft client ID of its own
-yet, so you register one (free, a few minutes):
+SMTP scopes in the browser, like Thunderbird. Maze signs in with its own app
+registration, so there's nothing to set up: choose **Sign in with Microsoft** in **Add
+Account**.
+
+Many company tenants don't allow apps an administrator hasn't approved. Then sign-in
+fails with a message to forward to your IT department: an administrator has to grant
+admin consent for Maze in Microsoft Entra ID under *Enterprise applications*, or assign
+you to it. Sign in again once they have.
+
+#### Your own app registration
+
+Instead of Maze's registration you can use your own, for example when your
+organization only allows its own apps. Builds from source have no registration of
+their own and always need this. Registering is free and takes a few minutes:
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), open
    **App registrations** and choose **New registration**. Any Microsoft account works,
@@ -395,11 +419,9 @@ yet, so you register one (free, a few minutes):
    }
    ```
 
-Then restart Maze and use **Sign in with Microsoft** in **Add Account**. Many company
-tenants don't allow apps an administrator hasn't approved.
-Then sign-in fails with a message to forward to your IT department: an administrator
-has to grant admin consent for Maze in Microsoft Entra ID under *Enterprise
-applications*, or assign you to it. Sign in again once they have.
+New sign-ins use your registration from then on. Each account keeps the registration it
+signed in with, so accounts you added before keep working with Maze's. To move one to
+yours, open it in **Edit Account** and choose **Sign in with Microsoft again**.
 
 #### One organization only: the tenant
 
@@ -449,11 +471,11 @@ same way as [Google contacts](#google-contacts): the account's **Contacts** fold
 encrypted on your computer, first in completion and editable in Maze, with every change
 saved to Microsoft first ([ADR-024](adr/0024-server-owned-contacts.md)).
 
-Your app registration needs one more permission, once: under **API permissions**, add
-the delegated **Microsoft Graph** permission `Contacts.ReadWrite` (and grant admin
-consent if your organization requires it). Then choose **Address Book: Connect** in
-the command palette: your browser asks you to allow Maze to see and edit your contacts.
-Mail keeps working whatever you answer.
+Maze's own registration is set up for this. Your own app registration needs one more
+permission, once: under **API permissions**, add the delegated **Microsoft Graph**
+permission `Contacts.ReadWrite` (and grant admin consent if your organization requires
+it). Then choose **Address Book: Connect** in the command palette: your browser asks you
+to allow Maze to see and edit your contacts. Mail keeps working whatever you answer.
 
 Syncing, photos, editing, offline and turning it off work as for Google contacts.
 Outlook contacts have fixed fields, so Maze keeps up to three email addresses, one
@@ -462,9 +484,9 @@ address, one web site and one organization; what doesn't fit isn't saved to Micr
 Contacts in subfolders of **Contacts** aren't synced.
 
 Maze can also sync the **Contacts** folder of other mailboxes that share it with you,
-such as a team or support mailbox. Add the delegated **Microsoft Graph** permission
-`Contacts.Read.Shared` to your app registration and list the mailboxes under the
-account in your settings:
+such as a team or support mailbox. List the mailboxes under the account in your
+settings (your own app registration also needs the delegated **Microsoft Graph**
+permission `Contacts.Read.Shared`):
 
 ```jsonc
 "accounts": {

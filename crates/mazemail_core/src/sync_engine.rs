@@ -378,11 +378,12 @@ impl SyncEngine {
             return Err("this account doesn't sign in with OAuth".to_owned());
         };
         // Refreshes go to the tenant the account signed in with, whatever
-        // `auth.microsoft.tenant` says now.
+        // `auth.microsoft.tenant` says now, with the client it signed in with, whatever
+        // `auth.<provider>.client_id` says now.
         let tenant = (provider == auth::ProviderKind::Microsoft).then(|| config.microsoft_tenant());
         let manager = self
             .registry(&self.settings.borrow().settings)
-            .client_for_tenant(provider, tenant.as_ref())
+            .client_for_account(provider, tenant.as_ref(), config.oauth_client_id.as_deref())
             .map(|client| {
                 Arc::new(OAuthTokenManager::new(
                     client,
@@ -395,7 +396,8 @@ impl SyncEngine {
         ))
     }
 
-    /// The OAuth providers: the configured ones, or the settings' client IDs.
+    /// The OAuth providers: the configured ones, or the build's own clients and the
+    /// settings' client IDs.
     pub(crate) fn registry(&self, settings: &settings::Settings) -> ProviderRegistry {
         self.config
             .providers

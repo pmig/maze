@@ -41,8 +41,8 @@ Works today:
 
 - the encrypted store (SQLCipher database, encrypted message files and search index)
 - IMAP, Gmail and Microsoft 365 accounts: the Add Account dialog or
-  `mazemail account add`, with password or browser sign-in (Gmail with your own OAuth
-  client ID)
+  `mazemail account add`, with password or browser sign-in (Maze's own OAuth clients,
+  or yours)
 - IMAP sync, including CONDSTORE/QRESYNC delta sync, IDLE and Gmail labels, of your
   subscribed folders
 - import of Thunderbird profiles (accounts, identities, tags, filters, address books),
@@ -145,9 +145,8 @@ real (encrypted) store with demo mail that the CLI can talk to.
 3. **Add an account.** Use **Add Account…** in the folder pane, or the CLI with a
    write token (`mazemail account add you@example.com`, password from the terminal or
    `--password-stdin`; `--oauth google` or `--oauth microsoft` for the browser
-   sign-in). Gmail works with an app password; the browser sign-in for Gmail and
-   Microsoft needs your own OAuth client ID for now, see
-   [Getting started](docs/getting-started.md#accounts). Or import your
+   sign-in, with Maze's own OAuth clients or your own, see
+   [Getting started](docs/getting-started.md#accounts)). Or import your
    Thunderbird profile, which takes its IMAP accounts over, with identities, tags,
    address books and filters:
 

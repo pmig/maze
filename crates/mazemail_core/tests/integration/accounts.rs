@@ -968,6 +968,126 @@ async fn microsoft_accounts_refresh_with_the_tenant_they_signed_in_with() {
     core.shutdown().await.unwrap();
 }
 
+/// An account signed in with Maze's own OAuth client keeps it and renews its sign-in
+/// with it after a restart, even when `auth.microsoft.client_id` names another client
+/// by then (its refresh token only works with the client it was issued to).
+#[tokio::test(flavor = "multi_thread")]
+async fn accounts_refresh_with_the_client_they_signed_in_with() {
+    use auth::{ClientCredentials, Provider, ProviderRegistry};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    fn form(request: &Request) -> std::collections::HashMap<String, String> {
+        url::form_urlencoded::parse(&request.body)
+            .into_owned()
+            .collect()
+    }
+
+    let provider = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/common/oauth2/v2.0/authorize"))
+        .respond_with(|request: &Request| {
+            let q: std::collections::HashMap<String, String> =
+                request.url.query_pairs().into_owned().collect();
+            assert_eq!(q["client_id"], "maze-app");
+            let location = format!("{}?code=the-code&state={}", q["redirect_uri"], q["state"]);
+            ResponseTemplate::new(302).insert_header("Location", location.as_str())
+        })
+        .mount(&provider)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/common/oauth2/v2.0/token"))
+        .respond_with(|request: &Request| {
+            let n = if form(request)["grant_type"] == "refresh_token" {
+                2
+            } else {
+                1
+            };
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": format!("access-{n}"),
+                "refresh_token": format!("refresh-{n}"),
+                "expires_in": 3600,
+                "token_type": "Bearer",
+            }))
+        })
+        .mount(&provider)
+        .await;
+    // Maze's own client and the one the settings name (none at first).
+    let registry = |configured: Option<&str>| {
+        let mut registry = ProviderRegistry::new();
+        registry.set_provider(
+            Provider::builtin(ProviderKind::Microsoft)
+                .with_authority(&provider.uri())
+                .unwrap(),
+        );
+        registry.set_builtin_credentials(
+            ProviderKind::Microsoft,
+            Some(ClientCredentials::new("maze-app")),
+        );
+        registry.set_credentials(
+            ProviderKind::Microsoft,
+            configured.map(ClientCredentials::new),
+        );
+        registry
+    };
+
+    let server = FakeServer::new();
+    server.deliver("INBOX", mail(1, OLD));
+    let dir = tempfile::tempdir().unwrap();
+    let keys = Arc::new(MemoryKeyStore::new());
+    let secrets = Arc::new(MemorySecretStore::new());
+    let engine = |configured: Option<&str>| {
+        SyncEngineConfig::new(secrets.clone())
+            .with_connector(Arc::new(FakeConnector {
+                server: server.clone(),
+                reachable: true,
+            }))
+            .with_browser(Arc::new(ConsentingBrowser))
+            .with_providers(registry(configured))
+            .with_timing(timing())
+    };
+    let core = CoreHandle::open(common::config(dir.path(), &keys).with_sync_engine(engine(None)))
+        .await
+        .unwrap();
+    core.add_oauth_account(AddOAuthAccount {
+        provider: ProviderKind::Microsoft,
+        email: "dana@contoso.com".into(),
+        display_name: None,
+        tenant: None,
+    })
+    .await
+    .unwrap();
+    let account = core.accounts().unwrap().pop().unwrap();
+    let config = mazemail_core::AccountConfig::parse(&account.config_json).unwrap();
+    assert_eq!(config.oauth_client_id.as_deref(), Some("maze-app"));
+    core.shutdown().await.unwrap();
+
+    // After a restart with another client in the settings, the refresh still goes out
+    // as Maze's own client.
+    let core = CoreHandle::open(
+        common::config(dir.path(), &keys).with_sync_engine(engine(Some("own-app"))),
+    )
+    .await
+    .unwrap();
+    let refreshed_as = async {
+        loop {
+            let requests = provider.received_requests().await.unwrap_or_default();
+            if let Some(refresh) = requests
+                .iter()
+                .find(|r| r.method.as_str() == "POST" && form(r)["grant_type"] == "refresh_token")
+            {
+                return form(refresh)["client_id"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let client_id = tokio::time::timeout(Duration::from_secs(10), refreshed_as)
+        .await
+        .expect("a token refresh");
+    assert_eq!(client_id, "maze-app");
+    core.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_local_api_adds_lists_syncs_and_removes_accounts() {
     use local_api::registry::args::{AccountAddArgs, AccountRemoveArgs, AccountsArgs, SyncArgs};

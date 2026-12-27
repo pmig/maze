@@ -179,6 +179,12 @@ pub struct AccountConfig {
     /// `common`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth_tenant: Option<String>,
+    /// The OAuth client ID the account signed in with: Maze's own or the one from
+    /// `auth.<provider>.client_id` at the time. Its refresh token only works with that
+    /// client, so renewals use it. Missing (accounts of earlier versions): the client
+    /// new sign-ins use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth_client_id: Option<String>,
     /// How to recognize the provider's trusted `Authentication-Results`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_profile: Option<ProviderProfile>,
@@ -475,9 +481,13 @@ fn account_error(kind: AccountErrorKind, message: impl Into<String>) -> Error {
     }
 }
 
-/// The provider registry from the settings (`auth.google.*`, `auth.microsoft.*`).
+/// The provider registry: this build's own OAuth clients and the settings'
+/// (`auth.google.*`, `auth.microsoft.*`), which take precedence for new sign-ins.
 pub(crate) fn registry_from_settings(settings: &settings::Settings) -> ProviderRegistry {
     let mut registry = ProviderRegistry::new();
+    for kind in ProviderKind::ALL {
+        registry.set_builtin_credentials(kind, auth::builtin_credentials(kind));
+    }
     registry.set_microsoft_tenant(&settings.auth.microsoft.tenant);
     registry.set_credentials(
         ProviderKind::Google,
@@ -493,17 +503,19 @@ pub(crate) fn registry_from_settings(settings: &settings::Settings) -> ProviderR
     registry
 }
 
-/// The fix-it text when no client ID is configured.
+/// The fix-it text when neither the settings nor the build have a client ID (Maze's
+/// releases have their own; builds from source don't).
 fn missing_client_message(provider: ProviderKind) -> String {
     match provider {
-        ProviderKind::Google => "Sign in with Google needs an OAuth client ID: Maze doesn't ship \
-             one yet. Create an OAuth client of type \"Desktop app\" in the Google Cloud \
-             console and set auth.google.client_id and auth.google.client_secret in \
-             settings.json."
+        ProviderKind::Google => "Sign in with Google needs an OAuth client ID and this build \
+             of Maze has none of its own (builds from source don't). Create an OAuth client \
+             of type \"Desktop app\" in the Google Cloud console and set \
+             auth.google.client_id and auth.google.client_secret in settings.json."
             .to_owned(),
-        ProviderKind::Microsoft => "Sign in with Microsoft needs an OAuth client ID: set \
+        ProviderKind::Microsoft => "Sign in with Microsoft needs an OAuth client ID and this \
+             build of Maze has none of its own (builds from source don't). Set \
              auth.microsoft.client_id in settings.json to an Entra app registration (public \
-             client with the redirect URI http://localhost)."
+             client with the redirect URI http://127.0.0.1)."
             .to_owned(),
     }
 }
@@ -794,6 +806,7 @@ impl CoreHandle {
             auth: "password".to_owned(),
             oauth_provider: None,
             oauth_tenant: None,
+            oauth_client_id: None,
             provider_profile: provider_profile(kind),
             extra: serde_json::Map::new(),
         };
@@ -964,6 +977,7 @@ impl CoreHandle {
             auth: "oauth2".to_owned(),
             oauth_provider: Some(provider),
             oauth_tenant: tenant.as_ref().map(ToString::to_string),
+            oauth_client_id: Some(client.client_id().to_owned()),
             provider_profile: provider_profile(kind),
             extra: serde_json::Map::new(),
         };
@@ -1122,6 +1136,7 @@ mod tests {
             auth: "password".into(),
             oauth_provider: None,
             oauth_tenant: None,
+            oauth_client_id: None,
             provider_profile: provider_profile(AccountKind::Gmail),
             extra: serde_json::Map::new(),
         };
@@ -1176,6 +1191,26 @@ mod tests {
         // A broken value doesn't make the account unusable.
         config.oauth_tenant = Some("not a tenant".into());
         assert!(config.microsoft_tenant().is_common());
+    }
+
+    #[test]
+    fn the_oauth_client_is_kept() {
+        // Accounts of earlier versions have none: they renew with the current client.
+        let old = AccountConfig::parse(
+            r#"{"email":"a@gmail.com","host":"imap.gmail.com","auth":"oauth2","oauth_provider":"google"}"#,
+        )
+        .unwrap();
+        assert_eq!(old.oauth_client_id, None);
+        assert!(!old.to_json().contains("oauth_client_id"), "nothing added");
+
+        let mut config = old;
+        config.oauth_client_id = Some("maze.apps.googleusercontent.com".into());
+        let json = config.to_json();
+        assert!(
+            json.contains(r#""oauth_client_id":"maze.apps.googleusercontent.com""#),
+            "{json}"
+        );
+        assert_eq!(AccountConfig::parse(&json).unwrap(), config);
     }
 
     #[test]

@@ -43,3 +43,4 @@ to the index below.
 | [031](0031-agents-see-every-account.md)    | Agents see every account       | Accepted                    |
 | [032](0032-gravatar.md)                    | Gravatar, off by default       | Accepted                    |
 | [033](0033-blitz-for-original-html.md)     | Blitz for original HTML        | Accepted                    |
+| [034](0034-own-oauth-clients.md)          | Maze's own OAuth clients       | Accepted                    |

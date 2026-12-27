@@ -765,6 +765,8 @@ impl CoreHandle {
         let client = registry
             .client_for_tenant(provider, tenant.as_ref())
             .map_err(|err| account_error(AccountErrorKind::OAuthNotConfigured, err.to_string()))?;
+        // A new sign-in may use another client than the last one (the setting changed).
+        let client_id = client.client_id().to_owned();
         let email = config.email.clone().unwrap_or_else(|| config.login());
         let tokens = client
             .authorize(
@@ -801,8 +803,13 @@ impl CoreHandle {
         }
         let tenant = tenant.map(|t| t.to_string());
         let mut account = current.account;
-        if tenant.is_some() && tenant != config.oauth_tenant {
-            config.oauth_tenant = tenant;
+        let new_tenant = tenant.is_some() && tenant != config.oauth_tenant;
+        let new_client = config.oauth_client_id.as_deref() != Some(client_id.as_str());
+        if new_tenant || new_client {
+            if new_tenant {
+                config.oauth_tenant = tenant;
+            }
+            config.oauth_client_id = Some(client_id);
             let (name, config_json, ordinal) =
                 (account.name.clone(), config.to_json(), account.ordinal);
             if let Err(err) = self
@@ -810,7 +817,7 @@ impl CoreHandle {
                 .write(move |w| w.update_account(id, &name, &config_json, ordinal))
                 .await
             {
-                tracing::warn!(%err, account = %id, "saving the tenant of a new sign-in");
+                tracing::warn!(%err, account = %id, "saving the tenant and client of a new sign-in");
             } else {
                 account.config_json = config.to_json();
             }

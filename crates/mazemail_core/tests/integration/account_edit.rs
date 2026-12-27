@@ -678,6 +678,19 @@ async fn google_accounts_sign_in_again() {
     let after = sign_ins.load(Ordering::SeqCst);
     assert_eq!(after, before + 1, "one browser sign-in");
     assert_eq!(refresh(&s), format!("refresh-{after}"));
+    // The account keeps the client it signed in with, for its renewals.
+    let signed_in = s
+        .core
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|account| account.id == gmail.id)
+        .unwrap();
+    let config = mazemail_core::AccountConfig::parse(&signed_in.config_json).unwrap();
+    assert_eq!(
+        config.oauth_client_id.as_deref(),
+        Some("client.apps.googleusercontent.com")
+    );
     wait_for_state(&s.core, gmail.id, SyncState::Idle).await;
 
     // A password account can't sign in in the browser.
